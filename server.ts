@@ -88,19 +88,13 @@ function resolveRequestOrigin(req: express.Request): string {
 
 async function injectDynamicOgMeta(html: string, req: express.Request): Promise<string> {
   const origin = resolveRequestOrigin(req);
-  const ogImageUrl = escapeHtmlAttr(`${origin}/og-image.jpg`);
   const baseUrl = escapeHtmlAttr(`${origin}/`);
 
   let output = html
     .replace(/<!--\s*canonical-tag\s*-->|<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${baseUrl}" />`)
     .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${baseUrl}" />`)
-    .replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${ogImageUrl}" />`)
-    .replace(/<meta\s+property="og:image:secure_url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image:secure_url" content="${ogImageUrl}" />`)
-    .replace(/<meta\s+itemprop="image"\s+content="[^"]*"\s*\/?>/, `<meta itemprop="image" content="${ogImageUrl}" />`)
     .replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:url" content="${baseUrl}" />`)
-    .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${ogImageUrl}" />`)
-    .replace(/"url":\s*"[^"]*"/, `"url": "${origin}/"`)
-    .replace(/"image":\s*"[^"]*"/, `"image": "${origin}/og-image.jpg"`);
+    .replace(/"url":\s*"[^"]*"/, `"url": "${origin}/"`);
 
   const productSlug = typeof req.query?.produto === 'string' ? req.query.produto.trim() : '';
   if (!productSlug) {
