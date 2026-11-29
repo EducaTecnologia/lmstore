@@ -241,13 +241,14 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     <button
                       key={r}
                       onClick={() => switchRole(r)}
-                      className={`px-2 py-1.5 rounded text-left truncate transition-colors cursor-pointer capitalize ${
+                      title={getRoleLabel(r)}
+                      className={`px-2 py-1.5 rounded text-left truncate transition-colors cursor-pointer ${
                         currentUser.role === r
                           ? 'bg-amber-500 text-slate-950 font-bold shadow-xs'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      {r}
+                      {r === 'admin' ? 'Admin' : getRoleLabel(r)}
                     </button>
                   ))}
                 </div>

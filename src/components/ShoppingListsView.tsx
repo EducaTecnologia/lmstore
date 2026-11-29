@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ListChecks,
   Plus,
@@ -7,11 +7,15 @@ import {
   Sparkles,
   Minus,
   AlertTriangle,
-  HardHat
+  HardHat,
+  Share2,
+  Check,
+  ArrowLeft
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Product } from '../types';
 import { OptimizedImage } from './OptimizedImage';
+import { formatBRL, getPixPrice, getPixDiscountAmount } from '../utils/pricing';
 
 export const ShoppingListsView: React.FC = () => {
   const {
@@ -22,12 +26,16 @@ export const ShoppingListsView: React.FC = () => {
     removeItemFromShoppingList,
     addListToCart,
     products,
+    openProductDetail,
+    showToast,
+    setActiveView
   } = useApp();
 
   const [activeListId, setActiveListId] = useState<string>(shoppingLists[0]?.id || '');
   const [newListTitle, setNewListTitle] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [deleteConfirmList, setDeleteConfirmList] = useState<{ id: string; title: string } | null>(null);
+  const [copiedListId, setCopiedListId] = useState<string | null>(null);
 
   const activeList = shoppingLists.find((l) => l.id === activeListId) || shoppingLists[0];
 
@@ -45,11 +53,77 @@ export const ShoppingListsView: React.FC = () => {
     .filter((p) => p.stock > 0 && (p.isPromo || p.rating >= 4.9))
     .slice(0, 4);
 
+  const listSummary = useMemo(() => {
+    if (!activeList) {
+      return {
+        validItems: [] as { product: Product; quantity: number; lineTotal: number }[],
+        totalUnits: 0,
+        subtotal: 0,
+        pixTotal: 0,
+        pixSavings: 0,
+        outOfStockCount: 0,
+      };
+    }
+
+    const validItems = activeList.items
+      .map((it) => {
+        const product = products.find((p) => p.id === it.productId);
+        if (!product) return null;
+        const unitPrice = product.salePrice ?? product.price;
+        return {
+          product,
+          quantity: it.quantity,
+          lineTotal: unitPrice * it.quantity,
+        };
+      })
+      .filter((x): x is { product: Product; quantity: number; lineTotal: number } => Boolean(x));
+
+    const totalUnits = validItems.reduce((sum, x) => sum + x.quantity, 0);
+    const subtotal = validItems.reduce((sum, x) => sum + x.lineTotal, 0);
+    const pixTotal = getPixPrice(subtotal);
+    const pixSavings = getPixDiscountAmount(subtotal);
+    const outOfStockCount = validItems.filter((x) => x.product.stock <= 0).length;
+
+    return { validItems, totalUnits, subtotal, pixTotal, pixSavings, outOfStockCount };
+  }, [activeList, products]);
+
+  const handleCopyWhatsAppQuote = () => {
+    if (!activeList || listSummary.validItems.length === 0) return;
+
+    const lines = [
+      `*ORÇAMENTO DE OBRA — LM STORE*`,
+      `*Lista:* ${activeList.title}`,
+      `--------------------------------`,
+      ...listSummary.validItems.map((entry) => {
+        const unitPrice = entry.product.salePrice ?? entry.product.price;
+        const statusTag = entry.product.stock <= 0 ? ' [Esgotado]' : '';
+        return `• ${entry.quantity}x ${entry.product.name} (R$ ${formatBRL(unitPrice)}/${entry.product.unit}) = *R$ ${formatBRL(entry.lineTotal)}*${statusTag}`;
+      }),
+      `--------------------------------`,
+      `Total padrão: R$ ${formatBRL(listSummary.subtotal)}`,
+      `*Total no Pix (5% OFF): R$ ${formatBRL(listSummary.pixTotal)}*`,
+      `Economia no Pix: R$ ${formatBRL(listSummary.pixSavings)}`,
+    ];
+
+    navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
+    setCopiedListId(activeList.id);
+    showToast('Orçamento copiado! Cole diretamente no WhatsApp da obra.', 'success');
+    setTimeout(() => setCopiedListId(null), 2500);
+  };
+
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-10 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div>
+          <button
+            type="button"
+            onClick={() => setActiveView('ecommerce')}
+            className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-amber-700 mb-2 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Voltar para a Loja</span>
+          </button>
           <span className="text-xs font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
             <HardHat className="w-3.5 h-3.5 text-amber-600" />
             Planejamento & Orçamento de Obra
@@ -58,13 +132,13 @@ export const ShoppingListsView: React.FC = () => {
             Minhas Listas de Materiais
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Organize insumos por etapa da construção (fundação, hidráulica, elétrica ou acabamento) e envie tudo ao carrinho com um clique.
+            Organize insumos por etapa da construção, compartilhe o orçamento no WhatsApp e envie tudo ao carrinho em um clique.
           </p>
         </div>
 
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-extrabold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+          className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-extrabold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 self-start sm:self-center"
         >
           <Plus className="w-4 h-4" />
           <span>Nova Lista da Obra</span>
@@ -129,7 +203,7 @@ export const ShoppingListsView: React.FC = () => {
           <div className="p-4 bg-slate-950 text-white rounded-2xl border border-slate-800 text-xs space-y-2">
             <span className="font-bold text-amber-400 block">Dica LM Store</span>
             <p className="text-slate-300 leading-relaxed text-[11px]">
-              Listas salvas atualizam preços e estoque em tempo real conforme lotes disponíveis no CD e ofertas vigentes da semana.
+              Listas salvas atualizam preços, desconto Pix de 5% e estoque em tempo real conforme lotes disponíveis no CD.
             </p>
           </div>
         </div>
@@ -149,28 +223,82 @@ export const ShoppingListsView: React.FC = () => {
                   </p>
                 </div>
 
-                {activeList.items.some((it) => products.some((p) => p.id === it.productId)) && (
-                  <button
-                    onClick={() => addListToCart(activeList.id)}
-                    className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-                  >
-                    <ShoppingCart className="w-3.5 h-3.5" />
-                    <span>Adicionar Lista Inteira ao Carrinho</span>
-                  </button>
+                {listSummary.validItems.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyWhatsAppQuote}
+                      className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      {copiedListId === activeList.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Orçamento Copiado!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Copiar p/ WhatsApp</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => addListToCart(activeList.id)}
+                      className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5" />
+                      <span>Adicionar Lista ao Carrinho</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
+              {/* Live Budget Summary Strip */}
+              {listSummary.validItems.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                      Total Padrão ({listSummary.totalUnits} un)
+                    </span>
+                    <span className="font-display font-extrabold text-base text-slate-900 font-mono-numbers">
+                      R$ {formatBRL(listSummary.subtotal)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
+                      Total no Pix (5% OFF)
+                    </span>
+                    <span className="font-display font-extrabold text-base text-emerald-700 font-mono-numbers">
+                      R$ {formatBRL(listSummary.pixTotal)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">
+                      Economia no Pix
+                    </span>
+                    <span className="font-display font-extrabold text-base text-amber-700 font-mono-numbers">
+                      - R$ {formatBRL(listSummary.pixSavings)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {/* Items in active list */}
-              {activeList.items.some((it) => products.some((p) => p.id === it.productId)) ? (
+              {listSummary.validItems.length > 0 ? (
                 <div className="divide-y divide-slate-100">
-                  {activeList.items.map((item) => {
-                    const prod = products.find((p) => p.id === item.productId);
-                    if (!prod) return null;
+                  {listSummary.validItems.map(({ product: prod, quantity, lineTotal }) => {
                     const price = prod.salePrice ?? prod.price;
+                    const isOutOfStock = prod.stock <= 0;
 
                     return (
-                      <div key={item.productId} className="py-3 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                      <div key={prod.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => openProductDetail(prod)}
+                          className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+                        >
                           <OptimizedImage
                             src={prod.image}
                             alt={prod.name}
@@ -184,23 +312,30 @@ export const ShoppingListsView: React.FC = () => {
                             <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider block">
                               {prod.brand || prod.producer}
                             </span>
-                            <h4 className="text-xs font-semibold text-slate-900 truncate">
+                            <h4 className="text-xs font-semibold text-slate-900 group-hover:text-amber-700 truncate transition-colors">
                               {prod.name}
                             </h4>
-                            <span className="text-[11px] text-slate-500 font-mono-numbers">
-                              R$ {price.toFixed(2).replace('.', ',')} /{prod.unit}
-                            </span>
+                            <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono-numbers">
+                              <span>
+                                R$ {formatBRL(price)} /{prod.unit}
+                              </span>
+                              {isOutOfStock && (
+                                <span className="text-red-600 font-bold font-sans">
+                                  · Esgotado (clique p/ Avise-me)
+                                </span>
+                              )}
+                            </div>
                           </div>
-                        </div>
+                        </button>
 
-                        <div className="flex items-center gap-3 shrink-0">
+                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                           <div className="flex items-center border border-slate-200 rounded-lg p-0.5 bg-slate-50 text-xs">
                             <button
                               onClick={() => {
-                                if (item.quantity <= 1) {
-                                  removeItemFromShoppingList(activeList.id, item.productId);
+                                if (quantity <= 1) {
+                                  removeItemFromShoppingList(activeList.id, prod.id);
                                 } else {
-                                  addItemToShoppingList(activeList.id, item.productId, -1);
+                                  addItemToShoppingList(activeList.id, prod.id, -1);
                                 }
                               }}
                               className="w-6 h-6 flex items-center justify-center text-slate-500 hover:text-slate-900 cursor-pointer"
@@ -209,10 +344,10 @@ export const ShoppingListsView: React.FC = () => {
                               <Minus className="w-3 h-3" />
                             </button>
                             <span className="w-7 text-center font-bold font-mono-numbers">
-                              {item.quantity}
+                              {quantity}
                             </span>
                             <button
-                              onClick={() => addItemToShoppingList(activeList.id, item.productId, 1)}
+                              onClick={() => addItemToShoppingList(activeList.id, prod.id, 1)}
                               className="w-6 h-6 flex items-center justify-center text-slate-500 hover:text-slate-900 cursor-pointer"
                               aria-label="Aumentar quantidade"
                             >
@@ -220,12 +355,12 @@ export const ShoppingListsView: React.FC = () => {
                             </button>
                           </div>
 
-                          <span className="font-extrabold text-xs font-mono-numbers text-slate-900 min-w-[70px] text-right">
-                            R$ {(price * item.quantity).toFixed(2).replace('.', ',')}
+                          <span className="font-extrabold text-xs font-mono-numbers text-slate-900 min-w-[78px] text-right">
+                            R$ {formatBRL(lineTotal)}
                           </span>
 
                           <button
-                            onClick={() => removeItemFromShoppingList(activeList.id, item.productId)}
+                            onClick={() => removeItemFromShoppingList(activeList.id, prod.id)}
                             className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
                             title="Remover da lista"
                           >
@@ -260,7 +395,11 @@ export const ShoppingListsView: React.FC = () => {
                       key={prod.id}
                       className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => openProductDetail(prod)}
+                        className="flex items-center gap-2 min-w-0 text-left group cursor-pointer"
+                      >
                         <OptimizedImage
                           src={prod.image}
                           alt={prod.name}
@@ -271,12 +410,14 @@ export const ShoppingListsView: React.FC = () => {
                           className="w-10 h-10 rounded-lg shrink-0 border border-slate-200"
                         />
                         <div className="truncate">
-                          <p className="text-xs font-semibold text-slate-900 truncate">{prod.name}</p>
+                          <p className="text-xs font-semibold text-slate-900 group-hover:text-amber-700 truncate transition-colors">
+                            {prod.name}
+                          </p>
                           <span className="text-[11px] font-mono-numbers text-slate-600 font-bold">
-                            R$ {(prod.salePrice ?? prod.price).toFixed(2).replace('.', ',')} /{prod.unit}
+                            R$ {formatBRL(prod.salePrice ?? prod.price)} /{prod.unit}
                           </span>
                         </div>
-                      </div>
+                      </button>
 
                       <button
                         onClick={() => addItemToShoppingList(activeList.id, prod.id, 1)}

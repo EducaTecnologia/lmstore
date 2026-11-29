@@ -455,6 +455,16 @@ export const DeliveryLogisticsView: React.FC = () => {
                 </div>
               </div>
 
+              <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                  className="w-4 h-4 rounded accent-amber-500"
+                />
+                <span className="font-semibold text-stone-700">Zona ativa para cálculo de frete no checkout</span>
+              </label>
+
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"

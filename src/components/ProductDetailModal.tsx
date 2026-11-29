@@ -36,7 +36,14 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OptimizedImage } from './OptimizedImage';
-import { formatBRL, getDynamicInstallments, getPixPrice } from '../utils/pricing';
+import {
+  formatBRL,
+  getB2BUnitPrice,
+  getDynamicInstallments,
+  getPixPrice,
+  getVolumeDiscountRate,
+  VOLUME_DISCOUNT_TIERS,
+} from '../utils/pricing';
 import {
   FREE_SHIPPING_THRESHOLD,
   calculateCepShipping,
@@ -103,8 +110,10 @@ export const ProductDetailModal: React.FC = () => {
 
   const currentPrice = selectedProduct.salePrice ?? selectedProduct.price;
   const hasDiscount = selectedProduct.salePrice !== undefined && selectedProduct.salePrice < selectedProduct.price;
-  const pixPrice = getPixPrice(currentPrice);
-  const { maxInterestFree, bestInstallmentValue } = getDynamicInstallments(currentPrice);
+  const activeVolumeRate = getVolumeDiscountRate(quantity);
+  const effectiveUnitPrice = getB2BUnitPrice(currentPrice, quantity);
+  const pixPrice = getPixPrice(effectiveUnitPrice);
+  const { maxInterestFree, bestInstallmentValue } = getDynamicInstallments(effectiveUnitPrice);
   const isBulkyProduct =
     selectedProduct.categoryId === 'cat-estrutura' ||
     selectedProduct.categoryId === 'cat-acabamento' ||
@@ -393,18 +402,23 @@ export const ProductDetailModal: React.FC = () => {
                     <span>Embalagem / Medida: <strong className="text-stone-800">{selectedProduct.weightValue}</strong></span>
                   </div>
 
-                  {/* Price, Pix 5% OFF & Dynamic Installments */}
-                  <div className="mt-3 space-y-1">
-                    <div className="flex items-baseline gap-2">
+                  {/* Price, Pix 5% OFF, Dynamic Installments & B2B Volume Table */}
+                  <div className="mt-3 space-y-2">
+                    <div className="flex items-baseline gap-2 flex-wrap">
                       <span className="text-2xl sm:text-3xl font-extrabold text-stone-950 font-mono-numbers">
-                        R$ {formatBRL(currentPrice)}
+                        R$ {formatBRL(effectiveUnitPrice)}
                       </span>
-                      {hasDiscount && (
+                      {(hasDiscount || activeVolumeRate > 0) && (
                         <span className="text-xs text-stone-400 line-through font-mono-numbers">
-                          R$ {formatBRL(selectedProduct.price)}
+                          R$ {formatBRL(hasDiscount ? selectedProduct.price : currentPrice)}
                         </span>
                       )}
                       <span className="text-xs text-stone-500 font-medium">/{selectedProduct.unit}</span>
+                      {activeVolumeRate > 0 && (
+                        <span className="text-[10px] font-extrabold bg-slate-950 text-amber-400 px-2 py-0.5 rounded-md">
+                          Atacado -{Math.round(activeVolumeRate * 100)}% aplicado
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -418,6 +432,45 @@ export const ProductDetailModal: React.FC = () => {
                           : 'ou 1x sem juros no cartão'}
                       </span>
                     </div>
+
+                    {!isOutOfStock && (
+                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-stone-800 flex items-center gap-1">
+                            <Building2 className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Desconto Progressivo B2B / Obra</span>
+                          </span>
+                          <span className="text-[10px] text-stone-500">Clique para aplicar qtd.</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {VOLUME_DISCOUNT_TIERS.map((tier) => {
+                            const tierUnitPrice = getB2BUnitPrice(currentPrice, tier.minQty);
+                            const isTierActive = activeVolumeRate === tier.rate;
+                            const isAvailable = selectedProduct.stock >= tier.minQty;
+                            return (
+                              <button
+                                key={tier.minQty}
+                                type="button"
+                                disabled={!isAvailable}
+                                onClick={() => setQuantity(tier.minQty)}
+                                className={`p-1.5 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                  isTierActive
+                                    ? 'bg-slate-950 border-slate-950 text-white'
+                                    : 'bg-white border-stone-200 hover:border-amber-400 text-stone-800'
+                                }`}
+                              >
+                                <span className={`block text-[10px] font-bold ${isTierActive ? 'text-amber-400' : 'text-amber-700'}`}>
+                                  {tier.label}
+                                </span>
+                                <span className="block text-[11px] font-extrabold font-mono-numbers mt-0.5">
+                                  R$ {formatBRL(tierUnitPrice)}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Social Sharing Bar (WhatsApp, Facebook, Instagram, Copy Link) */}
@@ -994,7 +1047,7 @@ export const ProductDetailModal: React.FC = () => {
                   >
                     <span>Comprar Agora</span>
                     <span className="font-mono-numbers font-medium text-stone-900">
-                      (R$ {(currentPrice * quantity).toFixed(2).replace('.', ',')})
+                      (R$ {formatBRL(effectiveUnitPrice * quantity)})
                     </span>
                   </button>
                 </>

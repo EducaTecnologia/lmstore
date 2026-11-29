@@ -89,3 +89,80 @@ export function getDynamicInstallments(amount: number): DynamicInstallmentsResul
     options,
   };
 }
+
+export interface VolumeDiscountTier {
+  minQty: number;
+  rate: number;
+  label: string;
+}
+
+export const VOLUME_DISCOUNT_TIERS: VolumeDiscountTier[] = [
+  { minQty: 5, rate: 0.03, label: '5+ un (-3%)' },
+  { minQty: 10, rate: 0.05, label: '10+ un (-5%)' },
+  { minQty: 20, rate: 0.08, label: '20+ un (-8%)' },
+];
+
+export function getVolumeDiscountRate(quantity: number): number {
+  if (quantity >= 20) return 0.08;
+  if (quantity >= 10) return 0.05;
+  if (quantity >= 5) return 0.03;
+  return 0;
+}
+
+export function getB2BUnitPrice(basePrice: number, quantity: number): number {
+  const safe = Math.max(0, Number.isFinite(basePrice) ? basePrice : 0);
+  const rate = getVolumeDiscountRate(quantity);
+  return Math.round(safe * (1 - rate) * 100) / 100;
+}
+
+export interface LoyaltyTierInfo {
+  tierId: 'bronze' | 'prata' | 'ouro';
+  tierName: string;
+  nextTierName: string | null;
+  nextThreshold: number | null;
+  pointsToNext: number;
+  progressPct: number;
+  pointsMultiplier: number;
+  benefitSummary: string;
+}
+
+export function getLoyaltyTier(points: number): LoyaltyTierInfo {
+  const safePts = Math.max(0, Number.isFinite(points) ? points : 0);
+  if (safePts >= 700) {
+    return {
+      tierId: 'ouro',
+      tierName: 'Mestre Ouro',
+      nextTierName: null,
+      nextThreshold: null,
+      pointsToNext: 0,
+      progressPct: 100,
+      pointsMultiplier: 1.5,
+      benefitSummary: 'Multiplicador 1,5x em compras e prioridade de carga',
+    };
+  }
+  if (safePts >= 300) {
+    const progressPct = Math.min(100, Math.round(((safePts - 300) / (700 - 300)) * 100));
+    return {
+      tierId: 'prata',
+      tierName: 'Construtor Prata',
+      nextTierName: 'Mestre Ouro',
+      nextThreshold: 700,
+      pointsToNext: 700 - safePts,
+      progressPct,
+      pointsMultiplier: 1.25,
+      benefitSummary: 'Multiplicador 1,25x em compras na LM Store',
+    };
+  }
+  const progressPct = Math.min(100, Math.round((safePts / 300) * 100));
+  return {
+    tierId: 'bronze',
+    tierName: 'Obra Bronze',
+    nextTierName: 'Construtor Prata',
+    nextThreshold: 300,
+    pointsToNext: 300 - safePts,
+    progressPct,
+    pointsMultiplier: 1.0,
+    benefitSummary: 'Acúmulo padrão 1 pt a cada R$ 10 em materiais',
+  };
+}
+

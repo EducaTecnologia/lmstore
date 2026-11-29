@@ -28,6 +28,7 @@ export const CourierPanelView: React.FC = () => {
   } = useApp();
 
   const [online, setOnline] = useState(true);
+  const [deliveryFilter, setDeliveryFilter] = useState<'active' | 'done' | 'all'>('active');
   const [incidentModalOrder, setIncidentModalOrder] = useState<Order | null>(null);
   const [incidentReason, setIncidentReason] = useState('Cliente ausente no local');
 
@@ -36,8 +37,15 @@ export const CourierPanelView: React.FC = () => {
     (o) => o.status === 'em_entrega' || o.status === 'separacao' || o.status === 'entregue'
   );
 
-  const earningsToday = 68.50;
-  const deliveriesDone = 4;
+  const visibleDeliveries = myDeliveries.filter((d) => {
+    if (deliveryFilter === 'active') return d.status !== 'entregue';
+    if (deliveryFilter === 'done') return d.status === 'entregue';
+    return true;
+  });
+
+  const deliveredCount = orders.filter((o) => o.status === 'entregue').length;
+  const deliveriesDone = 3 + deliveredCount;
+  const earningsToday = deliveriesDone * 14.5;
   const dailyGoal = 8;
   const progressPercent = Math.min(100, Math.round((deliveriesDone / dailyGoal) * 100));
 
@@ -97,7 +105,7 @@ export const CourierPanelView: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-5">
       {/* Courier Top Status Card */}
-      <div className="bg-slate-900 text-white p-5 rounded-xl border border-slate-800 border-t-4 border-t-amber-500 shadow-sm space-y-4">
+      <div className="bg-slate-900 text-white p-5 rounded-xl border border-slate-800 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-sm">
@@ -167,20 +175,33 @@ export const CourierPanelView: React.FC = () => {
 
       {/* Deliveries List */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <h3 className="font-display font-bold text-sm text-slate-900">
-            Minhas Entregas ({myDeliveries.length})
+            Minhas Entregas ({visibleDeliveries.length})
           </h3>
-          <button
-            onClick={handleExportCourierPdf}
-            className="text-xs text-amber-700 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Baixar Extrato PDF</span>
-          </button>
+          <div className="flex items-center gap-1.5 text-[11px]">
+            {[
+              { id: 'active', label: 'Em Rota / Pendentes' },
+              { id: 'done', label: 'Entregues' },
+              { id: 'all', label: 'Todas' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setDeliveryFilter(tab.id as any)}
+                className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                  deliveryFilter === tab.id
+                    ? 'bg-slate-900 text-amber-400'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {myDeliveries.map((delivery) => (
+        {visibleDeliveries.map((delivery) => (
           <div
             key={delivery.id}
             className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3 text-xs"
@@ -197,6 +218,13 @@ export const CourierPanelView: React.FC = () => {
                 {delivery.status.replace('_', ' ')}
               </span>
             </div>
+
+            {delivery.scheduledDate && delivery.scheduledShift && (
+              <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 font-semibold flex items-center gap-1.5 text-[11px]">
+                <Calendar className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                <span>Janela na obra: {delivery.scheduledDate} · {delivery.scheduledShift}</span>
+              </div>
+            )}
 
             {/* Destination */}
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-start gap-2.5">

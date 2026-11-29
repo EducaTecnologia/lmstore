@@ -17,7 +17,13 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OptimizedImage } from './OptimizedImage';
-import { formatBRL, getDynamicInstallments } from '../utils/pricing';
+import {
+  formatBRL,
+  getB2BUnitPrice,
+  getDynamicInstallments,
+  getLoyaltyTier,
+  getVolumeDiscountRate,
+} from '../utils/pricing';
 import { FREE_SHIPPING_THRESHOLD, formatCep, isValidCep } from '../utils/shipping';
 
 export const CartDrawer: React.FC = () => {
@@ -27,6 +33,7 @@ export const CartDrawer: React.FC = () => {
     updateCartQuantity,
     clearCart,
     cartSubtotal,
+    cartVolumeDiscount,
     cartDiscount,
     cartDeliveryFee,
     cartTotal,
@@ -46,9 +53,15 @@ export const CartDrawer: React.FC = () => {
     setPostLoginRedirect,
     showToast,
     redeemedCoupons,
+    loyaltyPoints,
+    loyaltyRewardsCatalog,
+    redeemLoyaltyReward,
     currentUser,
     t
   } = useApp();
+
+  const [showLoyaltyRedeem, setShowLoyaltyRedeem] = useState(false);
+  const tierInfo = getLoyaltyTier(loyaltyPoints);
 
   const [couponCode, setCouponCode] = useState('');
   const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
@@ -171,7 +184,9 @@ export const CartDrawer: React.FC = () => {
             <div className="space-y-3">
               {cart.map((item) => {
                 const currentPrice = item.product.salePrice ?? item.product.price;
-                const itemTotal = currentPrice * item.quantity;
+                const volumeRate = getVolumeDiscountRate(item.quantity);
+                const b2bUnitPrice = getB2BUnitPrice(currentPrice, item.quantity);
+                const itemTotal = b2bUnitPrice * item.quantity;
 
                 return (
                   <div
@@ -201,9 +216,35 @@ export const CartDrawer: React.FC = () => {
                         <h4 className="text-sm sm:text-base font-bold text-stone-900 truncate">
                           {item.product.name}
                         </h4>
-                        <p className="text-xs text-stone-400 mt-0.5">
-                          {item.product.weightValue} · R$ {currentPrice.toFixed(2).replace('.', ',')} /{item.product.unit}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-stone-500 mt-0.5">
+                          <span>{item.product.weightValue} ·</span>
+                          {volumeRate > 0 ? (
+                            <>
+                              <span className="line-through text-stone-400 font-mono-numbers">
+                                R$ {formatBRL(currentPrice)}
+                              </span>
+                              <span className="font-bold text-emerald-700 font-mono-numbers">
+                                R$ {formatBRL(b2bUnitPrice)}/{item.product.unit}
+                              </span>
+                              <span className="text-[10px] font-extrabold bg-slate-950 text-amber-400 px-1.5 py-0.5 rounded">
+                                Atacado -{Math.round(volumeRate * 100)}%
+                              </span>
+                            </>
+                          ) : (
+                            <span className="font-mono-numbers">
+                              R$ {formatBRL(currentPrice)} /{item.product.unit}
+                            </span>
+                          )}
+                        </div>
+                        {volumeRate === 0 && item.quantity >= 3 && item.product.stock >= 5 && (
+                          <button
+                            type="button"
+                            onClick={() => updateCartQuantity(item.product.id, 5)}
+                            className="mt-1 text-[10px] font-bold text-amber-700 hover:text-amber-800 underline cursor-pointer"
+                          >
+                            + Adicione {5 - item.quantity} para ganhar 3% OFF Atacado
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -233,7 +274,7 @@ export const CartDrawer: React.FC = () => {
                       {/* Total Price and Remove */}
                       <div className="flex flex-col items-end min-w-[80px]">
                         <span className="font-bold text-sm sm:text-base text-stone-900 font-mono-numbers">
-                          R$ {itemTotal.toFixed(2).replace('.', ',')}
+                          R$ {formatBRL(itemTotal)}
                         </span>
                         <button
                           onClick={() => removeFromCart(item.product.id)}
@@ -334,6 +375,62 @@ export const CartDrawer: React.FC = () => {
                     </div>
                   </div>
                 )}
+                {/* Inline Loyalty Quick-Redeem Panel */}
+                <div className="mt-3 pt-3 border-t border-stone-100 space-y-2">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-stone-800 flex items-center gap-1">
+                      <Award className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Saldo Fidelidade ({tierInfo.tierName}):</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowLoyaltyRedeem((v) => !v)}
+                      className="font-extrabold text-amber-700 hover:text-amber-800 underline cursor-pointer font-mono-numbers"
+                    >
+                      {loyaltyPoints.toLocaleString('pt-BR')} pts · {showLoyaltyRedeem ? 'Ocultar' : 'Resgatar'}
+                    </button>
+                  </div>
+
+                  {showLoyaltyRedeem && (
+                    <div className="space-y-1.5 bg-stone-50 p-2 rounded-xl border border-stone-200">
+                      {loyaltyRewardsCatalog.map((rew) => {
+                        const canRedeem = loyaltyPoints >= rew.pointsCost;
+                        return (
+                          <div
+                            key={rew.id}
+                            className="flex items-center justify-between gap-2 text-[10px] bg-white p-2 rounded-lg border border-stone-200"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-stone-900 block truncate">{rew.title}</span>
+                              <span className="text-stone-500 font-mono-numbers">
+                                {rew.pointsCost} pts · mín. R$ {rew.minOrder}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canRedeem}
+                              onClick={() => {
+                                const res = redeemLoyaltyReward(rew.id);
+                                if (res.success && res.coupon) {
+                                  const applyRes = applyCoupon(res.coupon.code);
+                                  setCouponFeedback(applyRes.message);
+                                  setShowLoyaltyRedeem(false);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-md font-extrabold shrink-0 cursor-pointer ${
+                                canRedeem
+                                  ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                                  : 'bg-stone-100 text-stone-400 cursor-not-allowed'
+                              }`}
+                            >
+                              {canRedeem ? 'Trocar e Aplicar' : 'Insuficiente'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Inline CEP Shipping Estimator */}
@@ -422,6 +519,13 @@ export const CartDrawer: React.FC = () => {
                   <span className="font-mono-numbers text-stone-800">R$ {formatBRL(cartSubtotal)}</span>
                 </div>
 
+                {cartVolumeDiscount > 0 && (
+                  <div className="flex items-center justify-between text-emerald-700 font-semibold">
+                    <span>Desconto Atacado B2B</span>
+                    <span className="font-mono-numbers">- R$ {formatBRL(cartVolumeDiscount)}</span>
+                  </div>
+                )}
+
                 {cartDiscount > 0 && (
                   <div className="flex items-center justify-between text-amber-600 font-medium">
                     <span>Desconto de cupom</span>
@@ -445,10 +549,10 @@ export const CartDrawer: React.FC = () => {
                 <div className="flex items-center justify-between text-[11px] text-amber-800 bg-amber-50/70 border border-amber-200/80 px-2.5 py-1.5 rounded-lg font-semibold">
                   <span className="flex items-center gap-1">
                     <Award className="w-3.5 h-3.5 text-amber-600" />
-                    Fidelidade LM nesta compra:
+                    Fidelidade LM ({tierInfo.pointsMultiplier}x):
                   </span>
                   <span className="font-mono-numbers font-extrabold">
-                    +{Math.max(10, Math.round(cartTotal / 10))} pts
+                    +{Math.max(10, Math.round((cartTotal / 10) * tierInfo.pointsMultiplier))} pts
                   </span>
                 </div>
 

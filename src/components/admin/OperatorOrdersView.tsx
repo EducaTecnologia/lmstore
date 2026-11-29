@@ -15,7 +15,9 @@ import {
   Check,
   FileText,
   Trash2,
-  Edit
+  Edit,
+  Search,
+  CalendarClock
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Order, OrderStatus } from '../../types';
@@ -27,6 +29,18 @@ export const OperatorOrdersView: React.FC = () => {
   const [operatorMsg, setOperatorMsg] = useState('');
   const [cancelModalOrder, setCancelModalOrder] = useState<Order | null>(null);
   const [cancelReason, setCancelReason] = useState('Item esgotado no pátio/almoxarifado');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'pix' | 'credit_card' | 'money'>('all');
+
+  const filteredOrders = orders.filter((o) => {
+    const matchesSearch =
+      !orderSearch.trim() ||
+      o.code.toLowerCase().includes(orderSearch.toLowerCase()) ||
+      o.customerName.toLowerCase().includes(orderSearch.toLowerCase()) ||
+      o.address.neighborhood.toLowerCase().includes(orderSearch.toLowerCase());
+    const matchesPayment = paymentFilter === 'all' || o.paymentMethod === paymentFilter;
+    return matchesSearch && matchesPayment;
+  });
 
   const handleExportOperatorPdf = () => {
     openReportModal(
@@ -101,7 +115,30 @@ export const OperatorOrdersView: React.FC = () => {
             Gerencie a separação de materiais, conferência de lotes e despacho para a obra.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Buscar #código ou cliente..."
+              value={orderSearch}
+              onChange={(e) => setOrderSearch(e.target.value)}
+              className="pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <select
+            value={paymentFilter}
+            onChange={(e) => setPaymentFilter(e.target.value as any)}
+            aria-label="Filtrar pedidos por forma de pagamento"
+            className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:border-amber-500 cursor-pointer"
+          >
+            <option value="all">Todos Pagamentos</option>
+            <option value="pix">Pix (5% OFF)</option>
+            <option value="credit_card">Cartão de Crédito</option>
+            <option value="money">Faturado / Entrega</option>
+          </select>
+
           <button
             onClick={handleExportOperatorPdf}
             className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -110,7 +147,7 @@ export const OperatorOrdersView: React.FC = () => {
             <span>Relatório Operacional (PDF)</span>
           </button>
           <span className="px-3 py-1.5 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg text-xs font-bold font-mono-numbers">
-            {orders.length} pedidos
+            {filteredOrders.length} pedidos
           </span>
         </div>
       </div>
@@ -118,7 +155,7 @@ export const OperatorOrdersView: React.FC = () => {
       {/* Kanban Board (Horizontal Scrolling on Tablet/Mobile) */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-3.5 overflow-x-auto pb-4">
         {columns.map((col) => {
-          const colOrders = orders.filter((o) => o.status === col.status);
+          const colOrders = filteredOrders.filter((o) => o.status === col.status);
 
           return (
             <div
@@ -161,9 +198,16 @@ export const OperatorOrdersView: React.FC = () => {
                         {order.items.length} itens · <strong className="text-slate-800 font-mono-numbers">R$ {order.total.toFixed(2).replace('.', ',')}</strong>
                       </p>
 
+                      {order.scheduledDate && order.scheduledShift && (
+                        <p className="text-[10px] text-amber-800 font-semibold mt-1 flex items-center gap-1">
+                          <CalendarClock className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{order.scheduledDate} · {order.scheduledShift}</span>
+                        </p>
+                      )}
+
                       <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between">
-                        <span className="text-[10px] uppercase font-bold text-slate-500 font-mono">
-                          {order.paymentMethod}
+                        <span className="text-[10px] uppercase font-bold text-slate-500 font-mono flex items-center gap-1">
+                          <span>{order.b2bBilling ? 'BOLETO PJ' : order.paymentMethod}</span>
                         </span>
 
                         {next && (
@@ -224,6 +268,17 @@ export const OperatorOrdersView: React.FC = () => {
                 <p className="text-stone-500 mt-1">
                   Endereço: {selectedOrder.address.street}, {selectedOrder.address.number} ({selectedOrder.address.neighborhood})
                 </p>
+                {selectedOrder.scheduledDate && selectedOrder.scheduledShift && (
+                  <p className="text-slate-800 font-semibold mt-1 flex items-center gap-1.5">
+                    <CalendarClock className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Agendamento na Obra: {selectedOrder.scheduledDate} · {selectedOrder.scheduledShift}</span>
+                  </p>
+                )}
+                {selectedOrder.b2bBilling && (
+                  <div className="mt-2 p-2 bg-slate-900 text-amber-300 rounded-lg text-[11px] font-semibold">
+                    Faturamento PJ: {selectedOrder.b2bBilling.companyName} · CNPJ {selectedOrder.b2bBilling.cnpj} ({selectedOrder.b2bBilling.paymentTerms === 'boleto_28_56' ? '28/56 dias' : '28 dias'})
+                  </div>
+                )}
                 {selectedOrder.notes && (
                   <p className="text-amber-800 font-medium mt-1 bg-amber-50 p-1.5 rounded">
                     Obs cliente: {selectedOrder.notes}
@@ -281,24 +336,43 @@ export const OperatorOrdersView: React.FC = () => {
             </div>
 
             <div className="pt-3 border-t border-slate-200 flex justify-between gap-2">
-              <button
-                onClick={() => {
-                  setCancelModalOrder(selectedOrder);
-                }}
-                className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-lg cursor-pointer"
-              >
-                Cancelar Pedido
-              </button>
+              {selectedOrder.status !== 'entregue' && selectedOrder.status !== 'cancelado' ? (
+                <>
+                  <button
+                    onClick={() => {
+                      setCancelModalOrder(selectedOrder);
+                    }}
+                    className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-lg cursor-pointer"
+                  >
+                    Cancelar Pedido
+                  </button>
 
-              <button
-                onClick={() => {
-                  handleAdvanceStatus(selectedOrder);
-                  setSelectedOrder(null);
-                }}
-                className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold rounded-lg cursor-pointer"
-              >
-                Avançar Status do Pedido
-              </button>
+                  {getNextStatus(selectedOrder.status) && (
+                    <button
+                      onClick={() => {
+                        handleAdvanceStatus(selectedOrder);
+                        setSelectedOrder(null);
+                      }}
+                      className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold rounded-lg cursor-pointer"
+                    >
+                      Avançar Status do Pedido
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="w-full flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-500">
+                    Pedido finalizado ({selectedOrder.status.toUpperCase()})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrder(null)}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg cursor-pointer"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

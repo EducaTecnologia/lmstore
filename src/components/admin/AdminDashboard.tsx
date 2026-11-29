@@ -9,7 +9,8 @@ import {
   Plus,
   Edit,
   Trash2,
-  X
+  X,
+  Search
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Product } from '../../types';
@@ -40,6 +41,9 @@ export const AdminDashboard: React.FC = () => {
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogCategoryFilter, setCatalogCategoryFilter] = useState('all');
+  const [onlyLowStockFilter, setOnlyLowStockFilter] = useState(false);
 
   // Construction material CRUD states
   const [name, setName] = useState('');
@@ -58,10 +62,21 @@ export const AdminDashboard: React.FC = () => {
   const [isAbntCertified, setIsAbntCertified] = useState(true);
 
   const totalRevenue = financialTransactions
-    .filter((t) => t.type === 'receita_venda')
+    .filter((t) => t.type === 'receita_venda' && t.status !== 'cancelado')
     .reduce((sum, t) => sum + t.amount, 0);
 
   const lowStockProducts = products.filter((p) => p.stock <= p.minStock);
+
+  const filteredCatalog = products.filter((p) => {
+    const matchesSearch =
+      !catalogSearch.trim() ||
+      p.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+      p.sku.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+      (p.brand || p.producer).toLowerCase().includes(catalogSearch.toLowerCase());
+    const matchesCat = catalogCategoryFilter === 'all' || p.categoryId === catalogCategoryFilter;
+    const matchesStock = !onlyLowStockFilter || p.stock <= p.minStock;
+    return matchesSearch && matchesCat && matchesStock;
+  });
 
   const handleOpenNewProduct = () => {
     setEditingProduct(null);
@@ -200,7 +215,7 @@ export const AdminDashboard: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Top Brand Executive Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 text-white p-5 sm:p-6 rounded-xl border border-slate-800 border-l-4 border-l-amber-500 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 text-white p-5 sm:p-6 rounded-xl border border-slate-800 shadow-xs">
         <div className="flex items-start gap-3.5">
           <div className="hidden sm:block shrink-0 mt-0.5">
             <LMStoreLogo variant="icon" size="md" />
@@ -286,7 +301,13 @@ export const AdminDashboard: React.FC = () => {
           </span>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+        <div
+          onClick={() => setOnlyLowStockFilter((v) => !v)}
+          className={`bg-white p-5 rounded-xl border shadow-xs cursor-pointer transition-colors ${
+            onlyLowStockFilter ? 'border-amber-500 bg-amber-50/30' : 'border-slate-200 hover:border-amber-300'
+          }`}
+          title="Clique para filtrar materiais com baixo estoque ou esgotados"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500">Alertas de Estoque</span>
             <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
@@ -299,7 +320,7 @@ export const AdminDashboard: React.FC = () => {
             {lowStockProducts.length}
           </p>
           <span className="text-[11px] text-slate-600 font-medium mt-1 block">
-            {lowStockProducts.length > 0 ? 'Itens exigem reposição imediata' : 'Todos os lotes operando normais'}
+            {lowStockProducts.length > 0 ? 'Clique para filtrar itens críticos' : 'Todos os lotes operando normais'}
           </span>
         </div>
       </div>
@@ -309,19 +330,53 @@ export const AdminDashboard: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div>
             <h3 className="font-display font-bold text-base text-slate-900">
-              Gestão do Catálogo LM Store ({products.length} materiais)
+              Gestão do Catálogo LM Store ({filteredCatalog.length} materiais)
             </h3>
             <p className="text-xs text-slate-500">
               Visualizar, editar preços, especificações e gerenciar SKUs da loja.
             </p>
           </div>
-          <button
-            onClick={handleOpenNewProduct}
-            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold rounded-lg text-xs flex items-center gap-1 transition-colors self-start sm:self-auto cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Adicionar Novo SKU</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Buscar material, SKU ou marca..."
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            <select
+              value={catalogCategoryFilter}
+              onChange={(e) => setCatalogCategoryFilter(e.target.value)}
+              aria-label="Filtrar catálogo por departamento"
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-semibold cursor-pointer"
+            >
+              <option value="all">Todos Deptos</option>
+              {CATEGORY_OPTIONS.map((c) => (
+                <option key={c.id} value={c.id}>{c.name.split(',')[0]}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setOnlyLowStockFilter((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                onlyLowStockFilter
+                  ? 'bg-red-600 border-red-600 text-white'
+                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {onlyLowStockFilter ? 'Mostrando Críticos' : `Críticos (${lowStockProducts.length})`}
+            </button>
+            <button
+              onClick={handleOpenNewProduct}
+              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold rounded-lg text-xs flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Adicionar Novo SKU</span>
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -338,7 +393,7 @@ export const AdminDashboard: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {products.map((p) => (
+              {filteredCatalog.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-2.5 px-3">
                     <div className="flex items-center gap-2.5">
@@ -364,13 +419,25 @@ export const AdminDashboard: React.FC = () => {
                   <td className="py-2.5 px-3 font-mono-numbers text-amber-700 font-bold">
                     {p.salePrice ? `R$ ${p.salePrice.toFixed(2).replace('.', ',')}` : '—'}
                   </td>
-                  <td className="py-2.5 px-3 font-mono-numbers font-medium text-slate-800">
-                    {p.stock} {p.unit}
+                  <td className="py-2.5 px-3 font-mono-numbers font-medium">
+                    <span className={p.stock <= p.minStock ? 'text-red-700 font-extrabold' : 'text-slate-800'}>
+                      {p.stock} {p.unit}
+                    </span>
                   </td>
                   <td className="py-2.5 px-3 text-slate-600 truncate max-w-[140px]">
                     {p.brand || p.producer}
                   </td>
-                  <td className="py-2.5 px-3 text-right space-x-1">
+                  <td className="py-2.5 px-3 text-right space-x-1 whitespace-nowrap">
+                    {p.stock <= p.minStock && (
+                      <button
+                        type="button"
+                        onClick={() => updateProduct({ ...p, stock: p.stock + 20 })}
+                        className="px-2 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded text-[10px] transition-colors cursor-pointer"
+                        title="Repor rapidamente +20 unidades"
+                      >
+                        +20 un
+                      </button>
+                    )}
                     <button
                       onClick={() => handleOpenEditProduct(p)}
                       className="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
@@ -481,6 +548,38 @@ export const AdminDashboard: React.FC = () => {
                     required
                     value={stock}
                     onChange={(e) => setStock(Number(e.target.value))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1">Unidade de Venda</label>
+                  <select
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value as any)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="un">Unidade (un)</option>
+                    <option value="sc">Saco (sc)</option>
+                    <option value="m2">Metro Quadrado (m2)</option>
+                    <option value="br">Barra (br)</option>
+                    <option value="cx">Caixa (cx)</option>
+                    <option value="rolo">Rolo (rolo)</option>
+                    <option value="lt">Litro / Lata (lt)</option>
+                    <option value="kg">Quilo (kg)</option>
+                    <option value="m">Metro Linear (m)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1">Peso / Dimensão</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: 50kg, 2,20m²/cx, 18L"
+                    value={weightValue}
+                    onChange={(e) => setWeightValue(e.target.value)}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-amber-500"
                   />
                 </div>

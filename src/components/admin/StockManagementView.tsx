@@ -24,7 +24,9 @@ export const StockManagementView: React.FC = () => {
 
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedProductForLot, setSelectedProductForLot] = useState<Product | null>(null);
+  const [manageLotsProductId, setManageLotsProductId] = useState<string | null>(null);
   const [deleteLotTarget, setDeleteLotTarget] = useState<{ productId: string; lotId: string; lotNumber: string } | null>(null);
+  const manageLotsProduct = products.find((p) => p.id === manageLotsProductId) || null;
 
   // New lot intake modal form
   const [lotNumber, setLotNumber] = useState(`LT-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`);
@@ -110,14 +112,25 @@ export const StockManagementView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            placeholder="Buscar por material ou departamento..."
-            value={searchFilter}
-            onChange={(e) => setSearchFilter(e.target.value)}
-            className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Buscar material, SKU ou depto..."
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              className="pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleExportStockPdf}
+            className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-amber-400" />
+            <span>Relatório FEFO (PDF)</span>
+          </button>
         </div>
       </div>
 
@@ -248,6 +261,15 @@ export const StockManagementView: React.FC = () => {
                           </button>
                         )}
                         <button
+                          type="button"
+                          onClick={() => setManageLotsProductId(p.id)}
+                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-lg text-xs transition-colors flex items-center gap-1 cursor-pointer"
+                          title="Visualizar ou remover lotes FEFO deste material"
+                        >
+                          <Layers className="w-3.5 h-3.5 text-slate-600" />
+                          <span>Lotes ({p.lots.length})</span>
+                        </button>
+                        <button
                           onClick={() => handleOpenLotModal(p)}
                           className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs transition-colors flex items-center gap-1 cursor-pointer"
                         >
@@ -361,6 +383,125 @@ export const StockManagementView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Manage Product Lots Modal */}
+      {manageLotsProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl border border-slate-200 animate-in fade-in">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <span className="text-[10px] text-amber-700 uppercase font-bold tracking-wider">
+                  Rastreabilidade de Lotes FEFO
+                </span>
+                <h3 className="font-display font-bold text-base text-slate-900">
+                  {manageLotsProduct.name}
+                </h3>
+              </div>
+              <button
+                onClick={() => setManageLotsProductId(null)}
+                className="p-1 text-stone-400 hover:text-stone-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="py-4 space-y-2.5 max-h-[60vh] overflow-y-auto text-xs">
+              {manageLotsProduct.lots.length === 0 ? (
+                <div className="py-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                  Nenhum lote ativo em estoque. Use &ldquo;Receber Lote&rdquo; para dar entrada.
+                </div>
+              ) : (
+                manageLotsProduct.lots.map((lot) => (
+                  <div
+                    key={lot.id}
+                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="font-mono font-bold text-slate-900">{lot.lotNumber}</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Saldo: <strong className="text-slate-800">{lot.quantity} {manageLotsProduct.unit}</strong> · Validade: {lot.expirationDate}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        Fornecedor: {lot.supplier} · Custo: R$ {lot.unitCost.toFixed(2).replace('.', ',')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteLotTarget({
+                          productId: manageLotsProduct.id,
+                          lotId: lot.id,
+                          lotNumber: lot.lotNumber,
+                        })
+                      }
+                      className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                      title="Dar baixa / remover lote"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex justify-between items-center">
+              <button
+                type="button"
+                onClick={() => {
+                  const prod = manageLotsProduct;
+                  setManageLotsProductId(null);
+                  handleOpenLotModal(prod);
+                }}
+                className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Novo Lote</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setManageLotsProductId(null)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete Lot Modal */}
+      {deleteLotTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 text-center space-y-4">
+            <div className="w-10 h-10 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="font-display font-bold text-base text-slate-900">
+                Remover Lote {deleteLotTarget.lotNumber}?
+              </h4>
+              <p className="text-xs text-slate-500 mt-1">
+                O saldo físico vinculado a este lote será deduzido do estoque do produto.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteLotTarget(null)}
+                className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteLot}
+                className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl cursor-pointer"
+              >
+                Confirmar Baixa
+              </button>
+            </div>
           </div>
         </div>
       )}

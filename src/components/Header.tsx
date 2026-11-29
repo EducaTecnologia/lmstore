@@ -16,7 +16,8 @@ import {
   Clock,
   ArrowUpRight,
   Calculator,
-  Heart
+  Heart,
+  ListChecks
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { LMStoreLogo } from './LMStoreLogo';
@@ -293,10 +294,10 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                         <div className="flex items-center gap-2.5 shrink-0">
                           <div className="text-right">
                             <span className="font-bold text-emerald-700 font-mono-numbers text-xs block">
-                              {formatBRL(pixPrice)} <span className="text-[9px] font-semibold">Pix</span>
+                              R$ {formatBRL(pixPrice)} <span className="text-[9px] font-semibold">Pix</span>
                             </span>
                             <span className="text-[10px] text-slate-500 font-mono-numbers block">
-                              {formatBRL(price)} {discountPct > 0 && <strong className="text-red-600">-{discountPct}%</strong>}
+                              R$ {formatBRL(price)} {discountPct > 0 && <strong className="text-red-600">-{discountPct}%</strong>}
                             </span>
                           </div>
                           {isOutOfStock ? (
@@ -604,7 +605,7 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                   )}
                 </div>
                 <span className="hidden sm:inline font-mono-numbers font-bold">
-                  {formatBRL(cartTotal)}
+                  R$ {formatBRL(cartTotal)}
                 </span>
               </button>
 
@@ -972,7 +973,18 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
               </button>
             </div>
 
-            <div className="flex items-center gap-3 text-slate-600 shrink-0 ml-3">
+            <div className="flex items-center gap-2.5 text-slate-600 shrink-0 ml-3">
+              <button
+                onClick={() => setActiveView('shopping_lists')}
+                className={`hover:text-amber-800 flex items-center gap-1 cursor-pointer font-semibold whitespace-nowrap transition-colors ${
+                  activeView === 'shopping_lists' ? 'text-amber-700 font-bold' : ''
+                }`}
+                title="Minhas Listas de Materiais da Obra"
+              >
+                <ListChecks className="w-3.5 h-3.5 text-amber-600" />
+                <span>Listas de Obra</span>
+              </button>
+
               <button
                 onClick={() => setShowFreightModal(true)}
                 className="hover:text-amber-800 flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700 bg-slate-100 hover:bg-amber-50 px-2.5 py-1 rounded-md border border-slate-200 transition-colors whitespace-nowrap"

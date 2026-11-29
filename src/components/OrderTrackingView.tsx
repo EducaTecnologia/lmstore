@@ -319,35 +319,55 @@ export const OrderTrackingView: React.FC = () => {
                     <div className="truncate">
                       <p className="font-semibold text-stone-900 truncate">{item.productName}</p>
                       <span className="text-[10px] text-stone-400 block font-mono-numbers">
-                        {item.quantity}x {formatBRL(item.unitPrice)} · Lote: {item.lotNumber}
+                        {item.quantity}x R$ {formatBRL(item.unitPrice)} · Lote: {item.lotNumber}
                       </span>
                     </div>
                   </div>
                   <span className="font-bold text-stone-900 font-mono-numbers shrink-0 ml-2">
-                    {formatBRL(item.total)}
+                    R$ {formatBRL(item.total)}
                   </span>
                 </div>
               ))}
             </div>
 
+              {order.b2bBilling && (
+                <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] space-y-1">
+                  <span className="font-bold text-slate-900 block">
+                    Faturamento B2B PJ · {order.b2bBilling.paymentTerms === 'boleto_28_56' ? 'Boleto 28/56 dias' : 'Boleto 28 dias'}
+                  </span>
+                  <span className="text-stone-600 block">
+                    {order.b2bBilling.companyName} · CNPJ {order.b2bBilling.cnpj}
+                  </span>
+                  {order.b2bBilling.nfeEmail && (
+                    <span className="text-stone-500 block">NF-e enviada para: {order.b2bBilling.nfeEmail}</span>
+                  )}
+                </div>
+              )}
+
             <div className="mt-4 pt-3 border-t border-stone-200 space-y-1.5 text-xs text-stone-600">
               <div className="flex justify-between">
                 <span>Subtotal:</span>
-                <span className="font-mono-numbers">{formatBRL(order.subtotal)}</span>
+                <span className="font-mono-numbers">R$ {formatBRL(order.subtotal)}</span>
               </div>
+              {order.volumeDiscount && order.volumeDiscount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Desconto Atacado B2B:</span>
+                  <span className="font-mono-numbers">- R$ {formatBRL(order.volumeDiscount)}</span>
+                </div>
+              )}
               {order.discount > 0 && (
                 <div className="flex justify-between text-emerald-700 font-semibold">
                   <span>{order.paymentMethod === 'pix' ? 'Descontos (Cupom / Pix 5%):' : 'Desconto:'}</span>
-                  <span className="font-mono-numbers">- {formatBRL(order.discount)}</span>
+                  <span className="font-mono-numbers">- R$ {formatBRL(order.discount)}</span>
                 </div>
               )}
               <div className="flex justify-between">
                 <span>Frete:</span>
-                <span className="font-mono-numbers">{order.deliveryFee === 0 ? 'Grátis' : formatBRL(order.deliveryFee)}</span>
+                <span className="font-mono-numbers">{order.deliveryFee === 0 ? 'Grátis' : `R$ ${formatBRL(order.deliveryFee)}`}</span>
               </div>
               <div className="flex justify-between font-extrabold text-sm text-stone-900 pt-2 border-t border-stone-100">
-                <span>Total Pago:</span>
-                <span className="font-mono-numbers">{formatBRL(order.total)}</span>
+                <span>{order.paymentStatus === 'pending' ? 'Total Faturado PJ:' : 'Total Pago:'}</span>
+                <span className="font-mono-numbers">R$ {formatBRL(order.total)}</span>
               </div>
             </div>
           </div>

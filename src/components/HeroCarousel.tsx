@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OptimizedImage } from './OptimizedImage';
 
@@ -15,22 +15,29 @@ export const HeroCarousel: React.FC = () => {
 
   const minSwipeDistance = 45;
 
+  const visibleBanners = useMemo(() => {
+    const active = banners.filter((b) => b.active !== false).sort((a, b) => a.order - b.order);
+    return active.length > 0 ? active : banners;
+  }, [banners]);
+
+  const safeIndex = currentSlide % Math.max(1, visibleBanners.length);
+
   useEffect(() => {
-    if (isPaused || banners.length <= 1) return;
+    if (isPaused || visibleBanners.length <= 1) return;
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % banners.length);
+      setCurrentSlide((prev) => (prev + 1) % visibleBanners.length);
     }, 6000);
     return () => clearInterval(timer);
-  }, [banners.length, isPaused]);
+  }, [visibleBanners.length, isPaused]);
 
-  const activeBanner = banners[currentSlide] || banners[0];
+  const activeBanner = visibleBanners[safeIndex] || visibleBanners[0];
 
   const handleNext = () => {
-    setCurrentSlide((prev) => (prev + 1) % banners.length);
+    setCurrentSlide((prev) => (prev + 1) % visibleBanners.length);
   };
 
   const handlePrev = () => {
-    setCurrentSlide((prev) => (prev - 1 + banners.length) % banners.length);
+    setCurrentSlide((prev) => (prev - 1 + visibleBanners.length) % visibleBanners.length);
   };
 
   const onTouchStart = (e: React.TouchEvent) => {
@@ -68,14 +75,19 @@ export const HeroCarousel: React.FC = () => {
   };
 
   const handleBannerAction = () => {
+    if (!activeBanner) return;
     setSearchQuery('');
-    if (activeBanner.ctaUrl === '#cat-ferramentas') {
-      setSelectedCategorySlug('ferramentas-equipamentos-epis');
-      setActiveView('category');
-      return;
-    }
-    if (activeBanner.ctaUrl === '#cat-acabamento') {
-      setSelectedCategorySlug('acabamento-pisos-revestimentos');
+    const ctaSlugMap: Record<string, string> = {
+      '#cat-ferramentas': 'ferramentas-equipamentos-epis',
+      '#cat-acabamento': 'acabamento-pisos-revestimentos',
+      '#cat-estrutura': 'estrutura-alvenaria',
+      '#cat-hidraulica': 'hidraulica-encanamento',
+      '#cat-eletrica': 'eletrica-iluminacao',
+      '#cat-tintas': 'tintas-quimicos-pintura',
+    };
+    const matchedSlug = ctaSlugMap[activeBanner.ctaUrl];
+    if (matchedSlug) {
+      setSelectedCategorySlug(matchedSlug);
       setActiveView('category');
       return;
     }
@@ -85,9 +97,11 @@ export const HeroCarousel: React.FC = () => {
     el?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  if (!activeBanner) return null;
+
   return (
     <section
-      className="relative overflow-hidden rounded-[22px] sm:rounded-[26px] bg-[#0a0f1d] shadow-md my-3 sm:my-4 select-none touch-pan-y"
+      className="group relative overflow-hidden rounded-[22px] sm:rounded-[26px] bg-[#0a0f1d] shadow-md my-3 sm:my-4 select-none touch-pan-y"
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
@@ -114,17 +128,38 @@ export const HeroCarousel: React.FC = () => {
         {/* Left-to-Right Dark Slate Scrim Matching Reference Banner */}
         <div className="absolute inset-0 pointer-events-none bg-gradient-to-r from-[#060a14]/95 via-[#0b1222]/75 to-[#0b1222]/25" />
 
+        {/* Desktop Prev / Next Controls */}
+        {visibleBanners.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={handlePrev}
+              aria-label="Banner anterior"
+              className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-slate-950/60 hover:bg-amber-500 text-white hover:text-slate-950 border border-white/15 items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all cursor-pointer backdrop-blur-sm"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label="Próximo banner"
+              className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-slate-950/60 hover:bg-amber-500 text-white hover:text-slate-950 border border-white/15 items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all cursor-pointer backdrop-blur-sm"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </>
+        )}
+
         {/* Left-Aligned Content Stack */}
-        <div className="relative z-10 w-full px-6 py-7 sm:px-10 sm:py-9 md:px-12 md:py-10">
+        <div className="relative z-10 w-full px-6 py-7 sm:px-14 sm:py-9 md:px-14 md:py-10">
           <div className="max-w-[540px]">
             {activeBanner.badge && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-300 text-[11px] sm:text-xs font-semibold tracking-tight mb-3.5 sm:mb-4">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+              <div className="inline-flex items-center px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-300 text-[11px] sm:text-xs font-semibold tracking-tight mb-3.5 sm:mb-4">
                 <span>{activeBanner.badge}</span>
               </div>
             )}
 
-            <h1 className="font-display font-extrabold text-[21px] sm:text-[28px] md:text-[34px] text-white tracking-tight leading-[1.16] mb-2.5 sm:mb-3">
+            <h1 className="font-display font-extrabold text-[21px] sm:text-[28px] md:text-[34px] text-white tracking-tight leading-[1.16] mb-2.5 sm:mb-3 text-balance">
               {activeBanner.title}
             </h1>
 
@@ -144,12 +179,12 @@ export const HeroCarousel: React.FC = () => {
 
         {/* Bottom-Right Pill Indicators */}
         <div className="absolute bottom-4 right-5 sm:bottom-6 sm:right-7 z-20 flex items-center gap-2">
-          {banners.map((_, idx) => (
+          {visibleBanners.map((_, idx) => (
             <button
               key={idx}
               onClick={() => setCurrentSlide(idx)}
               className={`h-1.5 sm:h-2 rounded-full transition-all cursor-pointer ${
-                currentSlide === idx
+                safeIndex === idx
                   ? 'w-7 sm:w-8 bg-amber-500'
                   : 'w-2 sm:w-2.5 bg-white/45 hover:bg-white/75'
               }`}

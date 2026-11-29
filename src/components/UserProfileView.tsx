@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   User as UserIcon,
   ChevronRight,
@@ -33,10 +33,12 @@ import {
   X,
   FileSpreadsheet,
   Mail,
-  Phone
+  Phone,
+  RefreshCw
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Address, UserPaymentMethod, UserCoupon } from '../types';
+import { formatBRL, getLoyaltyTier } from '../utils/pricing';
 
 export const UserProfileView: React.FC = () => {
   const {
@@ -48,6 +50,8 @@ export const UserProfileView: React.FC = () => {
     addPaymentMethod,
     deletePaymentMethod,
     orders,
+    setActiveOrder,
+    repeatOrder,
     currentAddress,
     setCurrentAddress,
     setActiveView,
@@ -55,6 +59,7 @@ export const UserProfileView: React.FC = () => {
     showToast,
     openReportModal,
     wishlistIds,
+    shoppingLists,
     loyaltyPoints,
     loyaltyHistory,
     loyaltyRewardsCatalog,
@@ -75,9 +80,9 @@ export const UserProfileView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Edit profile state
-  const [editName, setEditName] = useState(currentUser.name || 'Paulo Silva');
-  const [editFullName, setEditFullName] = useState(currentUser.fullName || 'Paulo Roberto Silva');
-  const [editEmail, setEditEmail] = useState(currentUser.email || 'paulo.silva@lmstore.com.br');
+  const [editName, setEditName] = useState(currentUser.name || 'Cliente LM');
+  const [editFullName, setEditFullName] = useState(currentUser.fullName || currentUser.name || 'Cliente LM Store');
+  const [editEmail, setEditEmail] = useState(currentUser.email || 'cliente@lmstore.com.br');
   const [editPhone, setEditPhone] = useState(currentUser.phone || '(11) 98123-4567');
   const [editCpf, setEditCpf] = useState(currentUser.cpf || '234.567.890-12');
 
@@ -93,11 +98,20 @@ export const UserProfileView: React.FC = () => {
   const [addrIsDefault, setAddrIsDefault] = useState(false);
 
   // Card form state
-  const [cardHolder, setCardHolder] = useState('Paulo R. Silva');
+  const [cardHolder, setCardHolder] = useState(currentUser.name || 'Titular do Cartão');
   const [cardNumber, setCardNumber] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
   const [cardBrand, setCardBrand] = useState('Mastercard Black');
+
+  useEffect(() => {
+    setEditName(currentUser.name || '');
+    setEditFullName(currentUser.fullName || currentUser.name || '');
+    setEditEmail(currentUser.email || '');
+    setEditPhone(currentUser.phone || '');
+    setEditCpf(currentUser.cpf || '');
+    setCardHolder(currentUser.name || 'Titular do Cartão');
+  }, [currentUser.id, currentUser.name, currentUser.fullName, currentUser.email, currentUser.phone, currentUser.cpf]);
 
   const savedAddresses = currentUser.savedAddresses || [
     currentUser.address || {
@@ -146,7 +160,7 @@ export const UserProfileView: React.FC = () => {
       const base64Data = event.target?.result as string;
       if (base64Data) {
         updateUserProfile({ avatar: base64Data });
-        showToast('Foto de perfil do Paulo Silva atualizada com sucesso!', 'success');
+        showToast(`Foto de perfil de ${currentUser.name} atualizada com sucesso!`, 'success');
       }
     };
     reader.readAsDataURL(file);
@@ -480,7 +494,7 @@ export const UserProfileView: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
             <h3 className="font-display font-bold text-sm text-slate-900 flex items-center gap-2">
               <Edit3 className="w-4 h-4 text-amber-600" />
-              <span>Editar Dados Cadastrais de Paulo Silva</span>
+              <span>Editar Dados Cadastrais de {currentUser.name}</span>
             </h3>
             <button
               type="button"
@@ -610,7 +624,7 @@ export const UserProfileView: React.FC = () => {
             <div className="bg-white rounded-3xl p-5 border border-amber-300/80 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 flex items-center justify-center shrink-0">
-                  <Clock className="w-5 h-5 animate-pulse text-amber-600" />
+                  <Clock className="w-5 h-5 text-amber-600" />
                 </div>
                 <div>
                   <p className="text-[11px] font-black text-amber-700 uppercase tracking-wider">
@@ -622,7 +636,10 @@ export const UserProfileView: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => setActiveView('order_tracking')}
+                onClick={() => {
+                  setActiveOrder(orders[0]);
+                  setActiveView('order_tracking');
+                }}
                 className="px-4 py-2 bg-slate-950 hover:bg-slate-900 text-amber-400 font-bold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <span>Acompanhar Rota</span>
@@ -739,6 +756,26 @@ export const UserProfileView: React.FC = () => {
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400" />
               </button>
+
+              <button
+                onClick={() => setActiveView('shopping_lists')}
+                className="w-full px-4 py-3 hover:bg-slate-50 rounded-2xl flex items-center justify-between text-left transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                    <ListChecks className="w-4 h-4 text-amber-700" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-slate-800">Minhas Listas de Materiais (Obras)</p>
+                    <p className="text-[11px] text-slate-500">
+                      {shoppingLists.length === 0
+                        ? 'Organize orçamentos por etapa da construção'
+                        : `${shoppingLists.length} ${shoppingLists.length === 1 ? 'lista de obra salva' : 'listas de obra salvas'} · Copiar p/ WhatsApp`}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              </button>
             </div>
 
             {/* Document and Data Export Section */}
@@ -803,47 +840,74 @@ export const UserProfileView: React.FC = () => {
       )}
 
       {/* TAB: PROGRAMA DE FIDELIDADE LM */}
-      {activeTab === 'loyalty' && (
+      {activeTab === 'loyalty' && (() => {
+        const tier = getLoyaltyTier(loyaltyPoints);
+        return (
         <div className="space-y-6">
           {/* Loyalty Summary Card */}
-          <div className="bg-slate-950 rounded-3xl p-5 sm:p-6 text-white border border-slate-800 shadow-lg">
+          <div className="bg-slate-950 rounded-3xl p-5 sm:p-6 text-white border border-slate-800 shadow-lg space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider">
-                  <Award className="w-3.5 h-3.5" />
-                  Programa de Fidelidade LM
-                </span>
-                <div className="flex items-baseline gap-2 mt-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                    <Award className="w-3.5 h-3.5" />
+                    Programa de Fidelidade LM
+                  </span>
+                  <span className="px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 text-amber-300 text-[10px] font-extrabold font-mono-numbers">
+                    Multiplicador {tier.pointsMultiplier}x
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-2 mt-2.5">
                   <span className="text-3xl sm:text-4xl font-extrabold font-mono-numbers text-white">
                     {loyaltyPoints.toLocaleString('pt-BR')}
                   </span>
                   <span className="text-sm font-bold text-amber-400">pontos disponíveis</span>
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  Nível atual:{' '}
-                  <strong className="text-amber-400">
-                    {loyaltyPoints >= 700
-                      ? 'Mestre Ouro'
-                      : loyaltyPoints >= 300
-                      ? 'Construtor Prata'
-                      : 'Obra Bronze'}
-                  </strong>
+                  Nível atual: <strong className="text-amber-400">{tier.tierName}</strong> · {tier.benefitSummary}
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5">
-                  <span className="text-xs font-extrabold text-amber-400 block">+1 pt / R$10</span>
+                  <span className="text-xs font-extrabold text-amber-400 block font-mono-numbers">
+                    +{tier.pointsMultiplier} pt / R$10
+                  </span>
                   <span className="text-[10px] text-slate-400">Em compras</span>
                 </div>
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5">
-                  <span className="text-xs font-extrabold text-amber-400 block">+35 pts</span>
+                  <span className="text-xs font-extrabold text-amber-400 block font-mono-numbers">+35 pts</span>
                   <span className="text-[10px] text-slate-400">Avaliações</span>
                 </div>
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5">
-                  <span className="text-xs font-extrabold text-amber-400 block">+15 pts</span>
+                  <span className="text-xs font-extrabold text-amber-400 block font-mono-numbers">+15 pts</span>
                   <span className="text-[10px] text-slate-400">Uso da IA</span>
                 </div>
+              </div>
+            </div>
+
+            {/* Tier Progress Bar */}
+            <div className="pt-4 border-t border-slate-800 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-300 font-semibold">
+                  {tier.nextTierName
+                    ? `Progresso para ${tier.nextTierName} (${tier.nextThreshold} pts)`
+                    : 'Nível Máximo Atingido: Mestre Ouro'}
+                </span>
+                <span className="font-mono-numbers font-bold text-amber-400">
+                  {tier.nextTierName ? `Faltam ${tier.pointsToNext} pts` : '100%'}
+                </span>
+              </div>
+              <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                  style={{ width: `${tier.progressPct}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] text-slate-400 font-mono-numbers">
+                <span className={tier.tierId === 'bronze' ? 'text-amber-400 font-bold' : ''}>Obra Bronze (0+)</span>
+                <span className={tier.tierId === 'prata' ? 'text-amber-400 font-bold' : ''}>Construtor Prata (300+ · 1,25x)</span>
+                <span className={tier.tierId === 'ouro' ? 'text-amber-400 font-bold' : ''}>Mestre Ouro (700+ · 1,5x)</span>
               </div>
             </div>
           </div>
@@ -962,14 +1026,15 @@ export const UserProfileView: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 2: MEUS PEDIDOS */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-display font-bold text-sm text-slate-900">
-              Histórico de Pedidos de Paulo Silva ({orders.length})
+              Histórico de Pedidos de {currentUser.name} ({orders.length})
             </h3>
             <button
               onClick={handleDownloadOrdersCsv}
@@ -1005,26 +1070,40 @@ export const UserProfileView: React.FC = () => {
                       <span className="font-bold text-slate-900 font-mono-numbers">{item.quantity}x</span>
                       <span>{item.productName}</span>
                     </div>
-                    <span className="font-mono-numbers font-medium">R$ {item.total.toFixed(2).replace('.', ',')}</span>
+                    <span className="font-mono-numbers font-medium">R$ {formatBRL(item.total)}</span>
                   </div>
                 ))}
               </div>
 
               {/* Total & Action */}
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
                 <div>
                   <span className="text-[11px] text-slate-500">Total do Pedido</span>
                   <p className="text-sm font-extrabold font-mono-numbers text-slate-900">
-                    R$ {order.total.toFixed(2).replace('.', ',')}
+                    R$ {formatBRL(order.total)}
                   </p>
                 </div>
 
-                <button
-                  onClick={() => setActiveView('order_tracking')}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
-                >
-                  Rastrear Caminhão
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => repeatOrder(order.id)}
+                    className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Recomprar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveOrder(order);
+                      setActiveView('order_tracking');
+                    }}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
+                  >
+                    Rastrear Caminhão
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -1337,8 +1416,8 @@ export const UserProfileView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2">
+              <div className="grid grid-cols-6 gap-2">
+                <div className="col-span-3">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Cidade</label>
                   <input
                     type="text"
@@ -1348,7 +1427,19 @@ export const UserProfileView: React.FC = () => {
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-amber-500"
                   />
                 </div>
-                <div>
+                <div className="col-span-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">UF</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={2}
+                    placeholder="SP"
+                    value={addrState}
+                    onChange={(e) => setAddrState(e.target.value.toUpperCase())}
+                    className="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-amber-500 text-center uppercase font-bold"
+                  />
+                </div>
+                <div className="col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">CEP</label>
                   <input
                     type="text"

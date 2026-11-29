@@ -11,14 +11,17 @@ import {
   ArrowLeft,
   Truck,
   Calendar,
-  CheckCircle2
+  CheckCircle2,
+  Building2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatBRL, getDynamicInstallments } from '../utils/pricing';
 
 export const CheckoutModal: React.FC = () => {
   const {
+    currentUser,
     cartSubtotal,
+    cartVolumeDiscount,
     cartDiscount,
     cartTotal,
     cartPixDiscount,
@@ -71,13 +74,20 @@ export const CheckoutModal: React.FC = () => {
   const [copiedPix, setCopiedPix] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Credit Card fields (Pre-filled with Paulo Silva)
-  const [cardHolder, setCardHolder] = useState('Paulo Roberto Silva');
+  // Credit Card fields initialized dynamically from currentUser
+  const [cardHolder, setCardHolder] = useState(currentUser.fullName || currentUser.name || 'Titular do Cartão');
   const [cardNumber, setCardNumber] = useState('5428 •••• •••• 9124');
   const [cardExpiry, setCardExpiry] = useState('09/29');
   const [cardCvv, setCardCvv] = useState('618');
   const [installments, setInstallments] = useState(1);
   const [moneyChange, setMoneyChange] = useState('');
+
+  // B2B PJ Billing / Boleto Faturado states
+  const [moneySubmode, setMoneySubmode] = useState<'entrega' | 'boleto_pj'>('entrega');
+  const [b2bCnpj, setB2bCnpj] = useState('');
+  const [b2bCompanyName, setB2bCompanyName] = useState('');
+  const [b2bNfeEmail, setB2bNfeEmail] = useState(currentUser.email || '');
+  const [b2bTerms, setB2bTerms] = useState<'boleto_28' | 'boleto_28_56'>('boleto_28');
 
   const { options: installmentOptions, maxInterestFree } = getDynamicInstallments(cartTotal);
 
@@ -126,16 +136,42 @@ export const CheckoutModal: React.FC = () => {
     setTimeout(() => setCopiedPix(false), 3000);
   };
 
+  const formatCnpjInput = (raw: string) => {
+    const d = raw.replace(/\D/g, '').slice(0, 14);
+    if (d.length <= 2) return d;
+    if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
+    if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;
+    if (d.length <= 12) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8)}`;
+    return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+  };
+
   const handleFinishOrder = () => {
+    if (paymentMethod === 'money' && moneySubmode === 'boleto_pj') {
+      const digits = b2bCnpj.replace(/\D/g, '');
+      if (digits.length !== 14 || !b2bCompanyName.trim()) {
+        showToast('Informe um CNPJ válido (14 dígitos) e a Razão Social para faturamento PJ.', 'warning');
+        return;
+      }
+    }
+
     setIsProcessing(true);
     setTimeout(() => {
       setIsProcessing(false);
       createOrder({
         paymentMethod,
         address: currentAddress,
-        notes: orderNotes,
+        notes: moneySubmode === 'entrega' && moneyChange ? `${orderNotes ? orderNotes + ' · ' : ''}Entrega: ${moneyChange}` : orderNotes,
         scheduledDate: effectiveDateLabel,
         scheduledShift: effectiveShiftLabel,
+        b2bBilling:
+          paymentMethod === 'money' && moneySubmode === 'boleto_pj'
+            ? {
+                cnpj: b2bCnpj,
+                companyName: b2bCompanyName.trim(),
+                paymentTerms: b2bTerms,
+                nfeEmail: b2bNfeEmail.trim() || currentUser.email,
+              }
+            : undefined,
       });
     }, 1200);
   };
@@ -595,22 +631,105 @@ export const CheckoutModal: React.FC = () => {
             </div>
           )}
 
-          {/* METHOD 3: DINHEIRO / FATURADO */}
+          {/* METHOD 3: DINHEIRO / FATURADO PJ */}
           {paymentMethod === 'money' && (
             <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-3 text-xs">
-              <p className="text-stone-700 font-semibold">
-                Pagamento no ato da entrega com máquina de cartão ou boleto faturado para pessoa jurídica cadastrada.
-              </p>
-              <div>
-                <label className="block text-stone-600 mb-1">Precisa de troco ou maquininha específica?</label>
-                <input
-                  type="text"
-                  placeholder="Ex: Levar máquina Stone ou troco para R$ 200,00"
-                  value={moneyChange}
-                  onChange={(e) => setMoneyChange(e.target.value)}
-                  className="w-full p-2 bg-white border border-stone-200 rounded-lg"
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMoneySubmode('entrega')}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    moneySubmode === 'entrega'
+                      ? 'bg-slate-950 border-slate-950 text-white'
+                      : 'bg-white border-stone-200 text-stone-700 hover:border-amber-400'
+                  }`}
+                >
+                  <span className="font-bold block">Pagar na Entrega</span>
+                  <span className={`text-[10px] ${moneySubmode === 'entrega' ? 'text-amber-300' : 'text-stone-500'}`}>
+                    Maquininha ou dinheiro
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMoneySubmode('boleto_pj')}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    moneySubmode === 'boleto_pj'
+                      ? 'bg-slate-950 border-slate-950 text-white'
+                      : 'bg-white border-stone-200 text-stone-700 hover:border-amber-400'
+                  }`}
+                >
+                  <span className="font-bold flex items-center gap-1">
+                    <Building2 className="w-3.5 h-3.5 text-amber-400" />
+                    Boleto Faturado PJ
+                  </span>
+                  <span className={`text-[10px] ${moneySubmode === 'boleto_pj' ? 'text-amber-300' : 'text-stone-500'}`}>
+                    28 / 56 dias + NF-e
+                  </span>
+                </button>
               </div>
+
+              {moneySubmode === 'entrega' ? (
+                <div>
+                  <label className="block text-stone-600 font-semibold mb-1">
+                    Precisa de troco ou maquininha específica no canteiro?
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Levar máquina Stone ou troco para R$ 200,00"
+                    value={moneyChange}
+                    onChange={(e) => setMoneyChange(e.target.value)}
+                    className="w-full p-2 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2.5 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">CNPJ da Construtora / Empresa</label>
+                      <input
+                        type="text"
+                        placeholder="00.000.000/0001-00"
+                        value={b2bCnpj}
+                        onChange={(e) => setB2bCnpj(formatCnpjInput(e.target.value))}
+                        className="w-full p-2 bg-white border border-stone-200 rounded-lg font-mono focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">Razão Social</label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Construtora Horizonte Ltda"
+                        value={b2bCompanyName}
+                        onChange={(e) => setB2bCompanyName(e.target.value)}
+                        className="w-full p-2 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">Prazo do Boleto Faturado</label>
+                      <select
+                        value={b2bTerms}
+                        onChange={(e) => setB2bTerms(e.target.value as 'boleto_28' | 'boleto_28_56')}
+                        className="w-full p-2 bg-white border border-stone-200 rounded-lg font-semibold focus:outline-none focus:border-amber-500"
+                      >
+                        <option value="boleto_28">28 dias direto (1x s/ juros)</option>
+                        <option value="boleto_28_56">28 / 56 dias (2x faturado)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">E-mail p/ envio da NF-e</label>
+                      <input
+                        type="email"
+                        placeholder="fiscal@empresa.com.br"
+                        value={b2bNfeEmail}
+                        onChange={(e) => setB2bNfeEmail(e.target.value)}
+                        className="w-full p-2 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -620,6 +739,12 @@ export const CheckoutModal: React.FC = () => {
               <span>Subtotal dos materiais</span>
               <span className="font-mono-numbers">R$ {formatBRL(cartSubtotal)}</span>
             </div>
+            {cartVolumeDiscount > 0 && (
+              <div className="flex justify-between text-emerald-700 font-semibold">
+                <span>Desconto Atacado B2B</span>
+                <span className="font-mono-numbers">- R$ {formatBRL(cartVolumeDiscount)}</span>
+              </div>
+            )}
             {cartDiscount > 0 && (
               <div className="flex justify-between text-amber-700 font-semibold">
                 <span>Desconto de cupom</span>

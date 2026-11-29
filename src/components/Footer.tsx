@@ -20,7 +20,7 @@ export const Footer: React.FC = () => {
   const [col3Open, setCol3Open] = useState(false);
 
   return (
-    <footer className="hidden lg:block bg-stone-950 text-stone-300 pt-12 pb-12 border-t border-stone-800 text-xs">
+    <footer className="bg-stone-950 text-stone-300 pt-10 lg:pt-12 pb-24 lg:pb-12 border-t border-stone-800 text-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         
         {/* Fast Value Proposition Strip */}
@@ -177,6 +177,22 @@ export const Footer: React.FC = () => {
               <ChevronDown className={`w-4 h-4 md:hidden transition-transform ${col3Open ? 'rotate-180' : ''}`} />
             </div>
             <ul className={`space-y-2.5 ${col3Open ? 'block' : 'hidden md:block'}`}>
+              <li>
+                <button
+                  onClick={() => setActiveView('shopping_lists')}
+                  className="hover:text-amber-400 transition-colors text-left cursor-pointer"
+                >
+                  Minhas Listas de Materiais
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => setActiveView('wishlist')}
+                  className="hover:text-amber-400 transition-colors text-left cursor-pointer"
+                >
+                  Minha Lista de Desejos
+                </button>
+              </li>
               <li>
                 <button
                   onClick={() => setActiveView('order_tracking')}

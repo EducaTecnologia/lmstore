@@ -15,16 +15,22 @@ import {
   Plus,
   Trash2,
   X,
-  AlertTriangle
+  AlertTriangle,
+  Search
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { FinancialTransaction } from '../../types';
+import { formatBRL } from '../../utils/pricing';
 
 export const FinanceView: React.FC = () => {
   const { financialTransactions, addTransaction, cancelTransaction, openReportModal, showToast } = useApp();
 
   const [newTxModalOpen, setNewTxModalOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [txSearch, setTxSearch] = useState('');
+  const [txTypeFilter, setTxTypeFilter] = useState<'all' | FinancialTransaction['type']>('all');
+  const [txMethodFilter, setTxMethodFilter] = useState<'all' | FinancialTransaction['paymentMethod']>('all');
+  const [txStatusFilter, setTxStatusFilter] = useState<'all' | FinancialTransaction['status']>('all');
 
   // Form states
   const [description, setDescription] = useState('');
@@ -34,37 +40,51 @@ export const FinanceView: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<FinancialTransaction['paymentMethod']>('pix');
   const [status, setStatus] = useState<FinancialTransaction['status']>('concluido');
 
-  const totalGrossRevenue = financialTransactions
-    .filter((t) => t.type === 'receita_venda')
+  const activeSalesTx = financialTransactions.filter(
+    (t) => t.type === 'receita_venda' && t.status !== 'cancelado'
+  );
+
+  const totalGrossRevenue = activeSalesTx.reduce((sum, t) => sum + t.amount, 0);
+  const pendingReceivables = activeSalesTx
+    .filter((t) => t.status === 'pendente')
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const totalGatewayFees = financialTransactions
-    .filter((t) => t.type === 'receita_venda')
-    .reduce((sum, t) => sum + t.fee, 0);
+  const totalGatewayFees = activeSalesTx.reduce((sum, t) => sum + t.fee, 0);
 
   const totalCourierPayouts = financialTransactions
-    .filter((t) => t.type === 'repasse_entregador')
+    .filter((t) => t.type === 'repasse_entregador' && t.status !== 'cancelado')
     .reduce((sum, t) => sum + Math.abs(t.netAmount), 0);
 
   const netResult = totalGrossRevenue - totalGatewayFees - totalCourierPayouts;
 
   // Breakdown by payment method
-  const pixRevenue = financialTransactions
-    .filter((t) => t.paymentMethod === 'pix' && t.type === 'receita_venda')
+  const pixRevenue = activeSalesTx
+    .filter((t) => t.paymentMethod === 'pix')
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const cardRevenue = financialTransactions
-    .filter((t) => t.paymentMethod === 'credit_card' && t.type === 'receita_venda')
+  const cardRevenue = activeSalesTx
+    .filter((t) => t.paymentMethod === 'credit_card')
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const moneyRevenue = financialTransactions
-    .filter((t) => t.paymentMethod === 'money' && t.type === 'receita_venda')
+  const moneyRevenue = activeSalesTx
+    .filter((t) => t.paymentMethod === 'money')
     .reduce((sum, t) => sum + t.amount, 0);
 
   const totalMethodRev = (pixRevenue + cardRevenue + moneyRevenue) || 1;
   const pixPct = Math.round((pixRevenue / totalMethodRev) * 100);
   const cardPct = Math.round((cardRevenue / totalMethodRev) * 100);
   const moneyPct = Math.round((moneyRevenue / totalMethodRev) * 100);
+
+  const filteredTransactions = financialTransactions.filter((tx) => {
+    const matchesSearch =
+      !txSearch.trim() ||
+      tx.description.toLowerCase().includes(txSearch.toLowerCase()) ||
+      tx.id.toLowerCase().includes(txSearch.toLowerCase());
+    const matchesType = txTypeFilter === 'all' || tx.type === txTypeFilter;
+    const matchesMethod = txMethodFilter === 'all' || tx.paymentMethod === txMethodFilter;
+    const matchesStatus = txStatusFilter === 'all' || tx.status === txStatusFilter;
+    return matchesSearch && matchesType && matchesMethod && matchesStatus;
+  });
 
   const handleExportCSV = () => {
     const csvContent =
@@ -193,14 +213,16 @@ export const FinanceView: React.FC = () => {
 
       {/* 4 Financial Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
-          <span className="text-xs font-semibold text-stone-500">Receita Bruta Total</span>
-          <p className="text-2xl font-extrabold text-stone-900 mt-2 font-mono-numbers">
-            R$ {totalGrossRevenue.toFixed(2).replace('.', ',')}
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+          <span className="text-xs font-semibold text-slate-500">Receita Bruta Ativa</span>
+          <p className="text-2xl font-extrabold text-slate-900 mt-2 font-mono-numbers">
+            R$ {formatBRL(totalGrossRevenue)}
           </p>
           <span className="text-[11px] text-amber-700 font-semibold flex items-center gap-0.5 mt-1">
             <ArrowUpRight className="w-3.5 h-3.5" />
-            100% conciliada
+            {pendingReceivables > 0
+              ? `Inclui R$ ${formatBRL(pendingReceivables)} em Boleto PJ`
+              : '100% conciliada'}
           </span>
         </div>
 
@@ -337,17 +359,69 @@ export const FinanceView: React.FC = () => {
       </div>
 
       {/* Transactions Audit Log */}
-      <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs">
-        <div className="p-4 bg-stone-50 border-b border-stone-200 flex items-center justify-between text-xs font-bold text-stone-900">
-          <span>Livro Diário de Transações Financeiras</span>
-          <span className="text-stone-500 font-normal font-mono-numbers">
-            {financialTransactions.length} lançamentos
-          </span>
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs font-bold text-slate-900">
+          <div className="flex items-center gap-2">
+            <span>Livro Diário de Transações Financeiras</span>
+            <span className="text-slate-500 font-normal font-mono-numbers">
+              ({filteredTransactions.length} de {financialTransactions.length} lançamentos)
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 font-normal">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Buscar descrição ou ID..."
+                value={txSearch}
+                onChange={(e) => setTxSearch(e.target.value)}
+                className="pl-8 pr-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <select
+              value={txTypeFilter}
+              onChange={(e) => setTxTypeFilter(e.target.value as any)}
+              aria-label="Filtrar por tipo de lançamento"
+              className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <option value="all">Todos Tipos</option>
+              <option value="receita_venda">Receita de Venda</option>
+              <option value="repasse_entregador">Repasse Entregador</option>
+              <option value="estorno">Estorno</option>
+              <option value="taxa_gateway">Taxa Gateway</option>
+            </select>
+
+            <select
+              value={txMethodFilter}
+              onChange={(e) => setTxMethodFilter(e.target.value as any)}
+              aria-label="Filtrar por método de pagamento"
+              className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <option value="all">Todos Métodos</option>
+              <option value="pix">Pix</option>
+              <option value="credit_card">Cartão</option>
+              <option value="money">Faturado PJ / Entrega</option>
+            </select>
+
+            <select
+              value={txStatusFilter}
+              onChange={(e) => setTxStatusFilter(e.target.value as any)}
+              aria-label="Filtrar por status do lançamento"
+              className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <option value="all">Todos Status</option>
+              <option value="concluido">Concluído</option>
+              <option value="pendente">Pendente (Boleto PJ)</option>
+              <option value="cancelado">Cancelado</option>
+            </select>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-stone-50/60 text-stone-400 uppercase text-[10px] font-semibold">
+            <thead className="bg-slate-50/60 text-slate-400 uppercase text-[10px] font-semibold">
               <tr>
                 <th className="py-2.5 px-4">Data / Hora</th>
                 <th className="py-2.5 px-4">Descrição</th>
@@ -360,35 +434,37 @@ export const FinanceView: React.FC = () => {
                 <th className="py-2.5 px-4 text-right">Ação</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
-              {financialTransactions.map((tx) => (
-                <tr key={tx.id} className="hover:bg-stone-50/60 transition-colors">
-                  <td className="py-3 px-4 text-stone-500 font-mono-numbers text-[11px]">
+            <tbody className="divide-y divide-slate-100">
+              {filteredTransactions.map((tx) => (
+                <tr key={tx.id} className={`hover:bg-slate-50/60 transition-colors ${tx.status === 'cancelado' ? 'opacity-60' : ''}`}>
+                  <td className="py-3 px-4 text-slate-500 font-mono-numbers text-[11px]">
                     {tx.date}
                   </td>
-                  <td className="py-3 px-4 font-semibold text-stone-800">
+                  <td className="py-3 px-4 font-semibold text-slate-800">
                     {tx.description}
                   </td>
-                  <td className="py-3 px-4 text-[11px] text-stone-600 capitalize">
+                  <td className="py-3 px-4 text-[11px] text-slate-600 capitalize">
                     {tx.type.replace('_', ' ')}
                   </td>
-                  <td className="py-3 px-4 uppercase text-[11px] font-mono text-stone-600">
-                    {tx.paymentMethod}
+                  <td className="py-3 px-4 uppercase text-[11px] font-mono text-slate-600">
+                    {tx.paymentMethod === 'money' ? 'PJ / Entrega' : tx.paymentMethod}
                   </td>
-                  <td className="py-3 px-4 font-mono-numbers font-bold text-stone-900">
-                    R$ {tx.amount.toFixed(2).replace('.', ',')}
+                  <td className="py-3 px-4 font-mono-numbers font-bold text-slate-900">
+                    R$ {formatBRL(tx.amount)}
                   </td>
-                  <td className="py-3 px-4 font-mono-numbers text-stone-500">
-                    R$ {tx.fee.toFixed(2).replace('.', ',')}
+                  <td className="py-3 px-4 font-mono-numbers text-slate-500">
+                    R$ {formatBRL(tx.fee)}
                   </td>
                   <td className={`py-3 px-4 font-mono-numbers font-bold ${
                     tx.netAmount >= 0 ? 'text-slate-900' : 'text-red-700'
                   }`}>
-                    R$ {tx.netAmount.toFixed(2).replace('.', ',')}
+                    R$ {formatBRL(tx.netAmount)}
                   </td>
                   <td className="py-3 px-4">
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                       tx.status === 'concluido'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : tx.status === 'pendente'
                         ? 'bg-amber-50 text-amber-800 border border-amber-200'
                         : 'bg-red-50 text-red-800 border border-red-200'
                     }`}>
@@ -399,7 +475,7 @@ export const FinanceView: React.FC = () => {
                     {tx.status !== 'cancelado' && (
                       <button
                         onClick={() => setDeleteConfirmId(tx.id)}
-                        className="p-1.5 text-stone-400 hover:text-red-600 rounded-md hover:bg-stone-100 transition-colors cursor-pointer"
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
                         title="Cancelar / Estornar lançamento"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -408,6 +484,13 @@ export const FinanceView: React.FC = () => {
                   </td>
                 </tr>
               ))}
+              {filteredTransactions.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="py-8 text-center text-xs text-slate-400">
+                    Nenhum lançamento encontrado para os filtros aplicados.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

@@ -22,7 +22,8 @@ import {
   UserCoupon,
   LoyaltyTransaction,
   LoyaltyRewardOption,
-  StockAlertSubscription
+  StockAlertSubscription,
+  B2BBillingInfo
 } from '../types';
 import { Language, TranslationDictionary, translations } from '../data/translations';
 import {
@@ -38,7 +39,7 @@ import {
   INITIAL_REVIEWS,
   INITIAL_SHOPPING_LISTS
 } from '../data/mockData';
-import { PIX_DISCOUNT_RATE, formatBRL } from '../utils/pricing';
+import { PIX_DISCOUNT_RATE, formatBRL, getB2BUnitPrice, getLoyaltyTier } from '../utils/pricing';
 import {
   CepShippingQuote,
   calculateCepShipping,
@@ -58,7 +59,7 @@ interface AppContextType {
   addPaymentMethod: (method: UserPaymentMethod) => void;
   deletePaymentMethod: (methodId: string) => void;
   switchRole: (role: UserRole) => void;
-  login: (emailOrPhone: string, role?: UserRole) => void;
+  login: (emailOrPhone: string, role?: UserRole, profileOverrides?: { fullName?: string; phone?: string }) => void;
   logout: () => void;
   
   // Internationalization (i18n)
@@ -82,6 +83,7 @@ interface AppContextType {
   updateCartQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
   cartSubtotal: number;
+  cartVolumeDiscount: number;
   cartDiscount: number;
   cartDeliveryFee: number;
   cartTotal: number;
@@ -100,9 +102,11 @@ interface AppContextType {
     notes?: string;
     scheduledDate?: string;
     scheduledShift?: string;
+    b2bBilling?: B2BBillingInfo;
   }) => Order;
   updateOrderStatus: (orderId: string, status: OrderStatus, courierId?: string) => void;
   cancelOrder: (orderId: string, reason: string) => void;
+  repeatOrder: (orderId: string) => void;
   activeOrder: Order | null;
   setActiveOrder: (order: Order | null) => void;
 
@@ -580,25 +584,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Perfil alterado para: ${role.toUpperCase()}`, 'info');
   };
 
-  const login = (emailOrPhone: string, role?: UserRole) => {
+  const login = (
+    emailOrPhone: string,
+    role?: UserRole,
+    profileOverrides?: { fullName?: string; phone?: string }
+  ) => {
     const clean = emailOrPhone.trim().toLowerCase();
+    const overrideFullName = profileOverrides?.fullName?.trim();
+    const overridePhone = profileOverrides?.phone?.trim();
     let targetUser: User | undefined;
 
     if (clean.includes('paulo') || clean.includes('placide') || clean.includes('plácide')) {
       targetUser = INITIAL_USERS.find(u => u.id === 'user-paulo') || INITIAL_USERS[0];
-    } else if (clean) {
+    } else if (clean && !overrideFullName) {
       targetUser = INITIAL_USERS.find(u => u.email.toLowerCase() === clean || u.phone.includes(clean));
     }
 
     if (!targetUser) {
       const targetRole = role || 'customer';
-      targetUser = INITIAL_USERS.find(u => u.role === targetRole) || {
+      const existingRoleUser = !overrideFullName
+        ? INITIAL_USERS.find(u => u.role === targetRole)
+        : undefined;
+
+      const displayName = overrideFullName
+        ? overrideFullName.split(/\s+/).slice(0, 2).join(' ')
+        : clean
+        ? clean.split('@')[0]
+        : 'Paulo Silva';
+
+      targetUser = existingRoleUser || {
         id: `user-${targetRole}-${Date.now()}`,
-        name: clean ? clean.split('@')[0] : 'Paulo Silva',
-        fullName: clean ? clean.split('@')[0] : 'Paulo Roberto Silva',
-        email: clean || 'paulo.silva@lmstore.com.br',
-        phone: '(11) 98123-4567',
+        name: displayName,
+        fullName: overrideFullName || displayName,
+        email: clean || 'cliente@lmstore.com.br',
+        phone: overridePhone || '(11) 98123-4567',
         role: targetRole,
+        walletBalance: 0,
+        cashback: 0,
+        kmPoints: 250,
       };
     }
 
@@ -731,6 +754,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return sum + price * item.quantity;
   }, 0);
 
+  const cartVolumeDiscount = Math.round(
+    cart.reduce((sum, item) => {
+      const basePrice = item.product.salePrice ?? item.product.price;
+      const b2bUnit = getB2BUnitPrice(basePrice, item.quantity);
+      const diff = Math.max(0, (basePrice - b2bUnit) * item.quantity);
+      return sum + diff;
+    }, 0) * 100
+  ) / 100;
+
+  const subtotalAfterVolume = Math.max(0, cartSubtotal - cartVolumeDiscount);
+
   const findActiveCoupon = (code: string | null): UserCoupon | undefined => {
     if (!code) return undefined;
     const clean = code.trim().toUpperCase();
@@ -789,7 +823,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const shippingQuote = calculateCepShipping({
     cep: shippingCep,
-    subtotal: cartSubtotal,
+    subtotal: subtotalAfterVolume,
     zones: deliveryZones,
     isBulkyOrHeavy: hasBulkyInCart,
   });
@@ -820,12 +854,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!activeCouponObj) return 0;
     if (activeCouponObj.type === 'shipping') return 0;
     if (activeCouponObj.type === 'percent') {
-      return Math.round(cartSubtotal * (activeCouponObj.discount / 100) * 100) / 100;
+      return Math.round(subtotalAfterVolume * (activeCouponObj.discount / 100) * 100) / 100;
     }
-    return Math.min(cartSubtotal, activeCouponObj.discount);
+    return Math.min(subtotalAfterVolume, activeCouponObj.discount);
   })();
 
-  const netSubtotalAfterCoupon = Math.max(0, cartSubtotal - cartDiscount);
+  const netSubtotalAfterCoupon = Math.max(0, subtotalAfterVolume - cartDiscount);
   const cartTotal = Math.max(0, netSubtotalAfterCoupon + cartDeliveryFee);
   const cartPixDiscount =
     cart.length === 0
@@ -1037,12 +1071,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notes,
     scheduledDate,
     scheduledShift,
+    b2bBilling,
   }: {
     paymentMethod: 'pix' | 'credit_card' | 'money';
     address: Address;
     notes?: string;
     scheduledDate?: string;
     scheduledShift?: string;
+    b2bBilling?: B2BBillingInfo;
   }) => {
     const newCode = `LM-${Math.floor(1000 + Math.random() * 9000)}`;
     const newOrderId = `ord-${Date.now()}`;
@@ -1073,33 +1109,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const appliedPixDiscount = paymentMethod === 'pix' ? cartPixDiscount : 0;
     const finalOrderDiscount = Math.round((cartDiscount + appliedPixDiscount) * 100) / 100;
     const finalOrderTotal = Math.max(0, netSubtotalAfterCoupon - appliedPixDiscount + cartDeliveryFee);
+    const isBoletoPJ = paymentMethod === 'money' && b2bBilling && b2bBilling.paymentTerms !== 'entrega';
 
     const newOrder: Order = {
       id: newOrderId,
       code: newCode,
       customerId: currentUser.id,
-      customerName: currentUser.name,
+      customerName: b2bBilling?.companyName ? `${currentUser.name} (${b2bBilling.companyName})` : currentUser.name,
       customerPhone: currentUser.phone,
-      customerEmail: currentUser.email,
+      customerEmail: b2bBilling?.nfeEmail || currentUser.email,
       address,
-      items: cart.map(item => ({
-        productId: item.product.id,
-        productName: item.product.name,
-        productImage: item.product.image,
-        unit: item.product.unit,
-        unitPrice: item.product.salePrice ?? item.product.price,
-        quantity: item.quantity,
-        total: (item.product.salePrice ?? item.product.price) * item.quantity,
-        lotNumber: item.product.lots[0]?.lotNumber || 'LT-PADRAO',
-      })),
+      items: cart.map(item => {
+        const basePrice = item.product.salePrice ?? item.product.price;
+        const effectiveUnitPrice = getB2BUnitPrice(basePrice, item.quantity);
+        return {
+          productId: item.product.id,
+          productName: item.product.name,
+          productImage: item.product.image,
+          unit: item.product.unit,
+          unitPrice: effectiveUnitPrice,
+          quantity: item.quantity,
+          total: Math.round(effectiveUnitPrice * item.quantity * 100) / 100,
+          lotNumber: item.product.lots[0]?.lotNumber || 'LT-PADRAO',
+        };
+      }),
       subtotal: cartSubtotal,
+      volumeDiscount: cartVolumeDiscount > 0 ? cartVolumeDiscount : undefined,
       discount: finalOrderDiscount,
       deliveryFee: cartDeliveryFee,
       total: finalOrderTotal,
-      status: 'pago',
+      status: isBoletoPJ ? 'separacao' : 'pago',
       paymentMethod,
-      paymentStatus: 'paid',
+      paymentStatus: isBoletoPJ ? 'pending' : 'paid',
       couponCode: appliedCoupon || undefined,
+      b2bBilling,
       distanceKm: 3.2,
       estimatedDeliveryMinutes: 35,
       createdAt: new Date().toISOString(),
@@ -1117,13 +1160,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : 'Seu pedido foi registrado no sistema LM Store.',
         },
         {
-          status: 'pago',
+          status: isBoletoPJ ? 'separacao' : 'pago',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          label: paymentMethod === 'pix' ? 'Pagamento Pix Aprovado (5% OFF)' : 'Pagamento Aprovado',
-          description:
-            appliedPixDiscount > 0
-              ? `Desconto Pix de R$ ${formatBRL(appliedPixDiscount)} aplicado. Iniciando separação dos materiais no CD.`
-              : 'Transação confirmada. Iniciando separação dos materiais no CD.',
+          label: isBoletoPJ
+            ? `Faturamento PJ Aprovado (${b2bBilling?.paymentTerms === 'boleto_28_56' ? '28/56 dias' : '28 dias'})`
+            : paymentMethod === 'pix'
+            ? 'Pagamento Pix Aprovado (5% OFF)'
+            : 'Pagamento Aprovado',
+          description: isBoletoPJ
+            ? `NF-e emitida para CNPJ ${b2bBilling?.cnpj}. Separação iniciada no CD.`
+            : appliedPixDiscount > 0
+            ? `Desconto Pix de R$ ${formatBRL(appliedPixDiscount)} aplicado. Iniciando separação dos materiais no CD.`
+            : 'Transação confirmada. Iniciando separação dos materiais no CD.',
         },
       ],
     };
@@ -1131,19 +1179,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setOrders(prev => [newOrder, ...prev]);
     setActiveOrder(newOrder);
 
-    const earnedPoints = Math.max(10, Math.round(finalOrderTotal / 10));
-    earnLoyaltyPoints(earnedPoints, 'compra', `Compra Pedido #${newCode} (R$ ${formatBRL(finalOrderTotal)})`);
+    const tierInfo = getLoyaltyTier(loyaltyPoints);
+    const earnedPoints = Math.max(10, Math.round((finalOrderTotal / 10) * tierInfo.pointsMultiplier));
+    earnLoyaltyPoints(
+      earnedPoints,
+      'compra',
+      `Compra Pedido #${newCode} (R$ ${formatBRL(finalOrderTotal)} · Nível ${tierInfo.tierName} ${tierInfo.pointsMultiplier}x)`
+    );
+
+    const txFee =
+      isBoletoPJ
+        ? 3.9
+        : paymentMethod === 'pix'
+        ? Math.round(finalOrderTotal * 0.0099 * 100) / 100
+        : Math.round(finalOrderTotal * 0.0299 * 100) / 100;
 
     const newTx: FinancialTransaction = {
       id: `tx-${Date.now()}`,
       orderId: newOrderId,
       type: 'receita_venda',
-      description: `Venda Pedido #${newCode} (${paymentMethod})`,
+      description: isBoletoPJ
+        ? `Venda PJ Boleto Faturado #${newCode} (${b2bBilling?.cnpj})`
+        : `Venda Pedido #${newCode} (${paymentMethod})`,
       amount: finalOrderTotal,
-      fee: paymentMethod === 'pix' ? Math.round(finalOrderTotal * 0.0099 * 100) / 100 : Math.round(finalOrderTotal * 0.0299 * 100) / 100,
-      netAmount: finalOrderTotal - (paymentMethod === 'pix' ? Math.round(finalOrderTotal * 0.0099 * 100) / 100 : Math.round(finalOrderTotal * 0.0299 * 100) / 100),
+      fee: txFee,
+      netAmount: Math.round((finalOrderTotal - txFee) * 100) / 100,
       paymentMethod,
-      status: 'concluido',
+      status: isBoletoPJ ? 'pendente' : 'concluido',
       date: new Date().toISOString().replace('T', ' ').slice(0, 16),
     };
     setFinancialTransactions(prev => [newTx, ...prev]);
@@ -1214,6 +1276,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const cancelOrder = (orderId: string, reason: string) => {
     updateOrderStatus(orderId, 'cancelado');
     showToast(`Pedido cancelado: ${reason}`, 'warning');
+  };
+
+  const repeatOrder = (orderId: string) => {
+    const target = orders.find((o) => o.id === orderId);
+    if (!target) return;
+
+    let addedCount = 0;
+    let skippedCount = 0;
+
+    target.items.forEach((item) => {
+      const prod = products.find((p) => p.id === item.productId);
+      if (prod && prod.stock > 0) {
+        const qty = Math.min(item.quantity, prod.stock);
+        addToCart(prod, qty);
+        addedCount++;
+      } else {
+        skippedCount++;
+      }
+    });
+
+    if (addedCount > 0) {
+      showToast(
+        skippedCount > 0
+          ? `${addedCount} item(ns) do pedido #${target.code} adicionados ao carrinho (${skippedCount} sem estoque).`
+          : `Itens do pedido #${target.code} adicionados ao carrinho!`,
+        'success'
+      );
+      setActiveView('cart');
+    } else {
+      showToast('Os materiais deste pedido estão temporariamente sem estoque.', 'warning');
+    }
   };
 
   // Products CRUD
@@ -1495,13 +1588,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const list = shoppingLists.find(l => l.id === listId);
     if (!list) return;
 
+    let addedCount = 0;
+    let skippedOutOfStock = 0;
+
     list.items.forEach(item => {
       const prod = products.find(p => p.id === item.productId);
       if (prod) {
-        addToCart(prod, item.quantity);
+        if (prod.stock > 0) {
+          addToCart(prod, Math.min(item.quantity, prod.stock));
+          addedCount++;
+        } else {
+          skippedOutOfStock++;
+        }
       }
     });
-    showToast(`Todos os itens da lista "${list.title}" foram adicionados à cesta!`);
+
+    if (addedCount > 0) {
+      showToast(
+        skippedOutOfStock > 0
+          ? `${addedCount} material(is) da lista "${list.title}" adicionados (${skippedOutOfStock} esgotado(s)).`
+          : `Todos os ${addedCount} materiais da lista "${list.title}" foram adicionados ao carrinho!`,
+        'success'
+      );
+    } else if (skippedOutOfStock > 0) {
+      showToast('Os materiais desta lista estão temporariamente esgotados no CD.', 'warning');
+    }
   };
 
   // Wishlist Handlers
@@ -1758,6 +1869,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateCartQuantity,
         clearCart,
         cartSubtotal,
+        cartVolumeDiscount,
         cartDiscount,
         cartDeliveryFee,
         cartTotal,
@@ -1771,6 +1883,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createOrder,
         updateOrderStatus,
         cancelOrder,
+        repeatOrder,
         activeOrder,
         setActiveOrder,
         activeView,

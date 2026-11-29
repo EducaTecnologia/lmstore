@@ -40,7 +40,10 @@ export const LoginView: React.FC = () => {
         return;
       }
       showToast('Cadastro realizado com sucesso! Bem-vindo à LM Store.');
-      login(emailOrPhone || 'paulo.silva@lmstore.com.br', 'customer');
+      login(emailOrPhone || 'cliente@lmstore.com.br', 'customer', {
+        fullName: name,
+        phone,
+      });
     } else {
       login(emailOrPhone || 'paulo.silva@lmstore.com.br', 'customer');
     }
@@ -340,12 +343,12 @@ export const LoginView: React.FC = () => {
             <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider block mb-2">
               Alternar Perfis Operacionais (Acesso Direto):
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {demoRoles.slice(0, 4).map((r) => (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
+              {demoRoles.map((r) => (
                 <button
                   key={r.role}
                   onClick={() => switchRole(r.role)}
-                  className="px-2 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-[10px] font-medium transition-colors text-left truncate cursor-pointer"
+                  className="px-2 py-1.5 bg-stone-100 hover:bg-amber-50 hover:text-amber-950 border border-transparent hover:border-amber-200 text-stone-700 rounded-lg text-[10px] font-medium transition-colors text-left truncate cursor-pointer"
                   title={r.desc}
                 >
                   {r.title}

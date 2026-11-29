@@ -188,6 +188,13 @@ export interface OrderStatusTimeline {
   description: string;
 }
 
+export interface B2BBillingInfo {
+  cnpj: string;
+  companyName: string;
+  paymentTerms: 'entrega' | 'boleto_28' | 'boleto_28_56';
+  nfeEmail?: string;
+}
+
 export interface Order {
   id: string;
   code: string;
@@ -198,6 +205,7 @@ export interface Order {
   address: Address;
   items: OrderItem[];
   subtotal: number;
+  volumeDiscount?: number;
   discount: number;
   deliveryFee: number;
   total: number;
@@ -205,6 +213,7 @@ export interface Order {
   paymentMethod: 'pix' | 'credit_card' | 'money';
   paymentStatus: 'paid' | 'pending' | 'failed' | 'refunded';
   couponCode?: string;
+  b2bBilling?: B2BBillingInfo;
   distanceKm: number;
   estimatedDeliveryMinutes: number;
   createdAt: string;
