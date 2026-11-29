@@ -5,11 +5,60 @@ import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { CONSTRUCTION_PRODUCTS } from './src/data/constructionProducts.ts';
 
 dotenv.config();
 
-const DEFAULT_PUBLIC_ORIGIN = 'https://ais-pre-u4qdjfabl5xtoayybosc5e-2433658833.us-east1.run.app';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+interface OgProductSummary {
+  id: string;
+  slug: string;
+  name: string;
+  brand?: string;
+  description: string;
+  price: number;
+  salePrice?: number;
+}
+
+let cachedOgProducts: OgProductSummary[] | null = null;
+
+async function getOgProducts(): Promise<OgProductSummary[]> {
+  if (cachedOgProducts) return cachedOgProducts;
+  try {
+    const mod = await import('./src/data/constructionProducts.ts');
+    if (Array.isArray(mod?.CONSTRUCTION_PRODUCTS)) {
+      cachedOgProducts = mod.CONSTRUCTION_PRODUCTS;
+      return cachedOgProducts;
+    }
+  } catch {
+    // Fallback parser when running under native Node type-stripping without extensionless TS resolution
+  }
+
+  try {
+    const raw = fs.readFileSync(path.resolve(__dirname, 'src', 'data', 'constructionProducts.ts'), 'utf-8');
+    const items: OgProductSummary[] = [];
+    const blocks = raw.split(/\n  \{\s*\n\s*id:\s*'/).slice(1);
+    for (const block of blocks) {
+      const id = (block.match(/^([^']+)'/)?.[1] || '').trim();
+      const name = (block.match(/\n\s*name:\s*'([^']*)'/)?.[1] || '').trim();
+      const slug = (block.match(/\n\s*slug:\s*'([^']*)'/)?.[1] || '').trim();
+      const brand = (block.match(/\n\s*brand:\s*'([^']*)'/)?.[1] || '').trim();
+      const description = (block.match(/\n\s*description:\s*'([^']*)'/)?.[1] || '').trim();
+      const price = Number(block.match(/\n\s*price:\s*([0-9.]+)/)?.[1] || 0);
+      const saleRaw = block.match(/\n\s*salePrice:\s*([0-9.]+)/)?.[1];
+      const salePrice = saleRaw ? Number(saleRaw) : undefined;
+      if (id && slug && name && price > 0) {
+        items.push({ id, slug, name, brand, description, price, salePrice });
+      }
+    }
+    cachedOgProducts = items;
+    return items;
+  } catch {
+    cachedOgProducts = [];
+    return [];
+  }
+}
 
 function escapeHtmlAttr(value: string): string {
   return value
@@ -28,25 +77,38 @@ function resolveRequestOrigin(req: express.Request): string {
   if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
     return `${proto === 'http' ? 'https' : proto}://${host}`;
   }
-  if (process.env.APP_URL) {
-    return process.env.APP_URL.replace(/\/+$/, '');
+  if (process.env.VITE_SITE_URL) {
+    return process.env.VITE_SITE_URL.replace(/\/+$/, '');
   }
   if (host) {
     return `${proto}://${host}`;
   }
-  return DEFAULT_PUBLIC_ORIGIN;
+  return 'http://localhost:3000';
 }
 
-function injectDynamicOgMeta(html: string, req: express.Request): string {
+async function injectDynamicOgMeta(html: string, req: express.Request): Promise<string> {
   const origin = resolveRequestOrigin(req);
-  let output = html.split(DEFAULT_PUBLIC_ORIGIN).join(origin);
+  const ogImageUrl = escapeHtmlAttr(`${origin}/og-image.jpg`);
+  const baseUrl = escapeHtmlAttr(`${origin}/`);
+
+  let output = html
+    .replace(/<!--\s*canonical-tag\s*-->|<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${baseUrl}" />`)
+    .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${baseUrl}" />`)
+    .replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${ogImageUrl}" />`)
+    .replace(/<meta\s+property="og:image:secure_url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image:secure_url" content="${ogImageUrl}" />`)
+    .replace(/<meta\s+itemprop="image"\s+content="[^"]*"\s*\/?>/, `<meta itemprop="image" content="${ogImageUrl}" />`)
+    .replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:url" content="${baseUrl}" />`)
+    .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${ogImageUrl}" />`)
+    .replace(/"url":\s*"[^"]*"/, `"url": "${origin}/"`)
+    .replace(/"image":\s*"[^"]*"/, `"image": "${origin}/og-image.jpg"`);
 
   const productSlug = typeof req.query?.produto === 'string' ? req.query.produto.trim() : '';
   if (!productSlug) {
     return output;
   }
 
-  const product = CONSTRUCTION_PRODUCTS.find((p) => p.slug === productSlug || p.id === productSlug);
+  const products = await getOgProducts();
+  const product = products.find((p) => p.slug === productSlug || p.id === productSlug);
   if (!product) {
     return output;
   }
@@ -79,8 +141,7 @@ function injectDynamicOgMeta(html: string, req: express.Request): string {
   return output;
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+
 
 function parseDataUrl(dataUrl: string): { mimeType: string; data: string } {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
@@ -498,6 +559,7 @@ ${catalogText}`;
     if (fs.existsSync(filePath)) {
       res.setHeader('Content-Type', 'image/jpeg');
       res.setHeader('Cache-Control', 'public, max-age=86400, must-revalidate');
+      res.setHeader('Access-Control-Allow-Origin', '*');
       return res.sendFile(filePath);
     }
     return next();
@@ -517,7 +579,7 @@ ${catalogText}`;
         const indexPath = path.resolve(__dirname, 'index.html');
         const rawHtml = fs.readFileSync(indexPath, 'utf-8');
         const transformed = await vite.transformIndexHtml(url, rawHtml);
-        const finalHtml = injectDynamicOgMeta(transformed, req);
+        const finalHtml = await injectDynamicOgMeta(transformed, req);
         res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(finalHtml);
       } catch (e) {
         vite.ssrFixStacktrace(e as Error);
@@ -527,10 +589,10 @@ ${catalogText}`;
   } else {
     app.use(express.static(path.resolve(__dirname, 'dist')));
     app.use(express.static(path.resolve(__dirname, 'public')));
-    app.get('*', (req, res) => {
+    app.get('*', async (req, res) => {
       const distIndex = path.resolve(__dirname, 'dist', 'index.html');
       const rawHtml = fs.readFileSync(distIndex, 'utf-8');
-      const finalHtml = injectDynamicOgMeta(rawHtml, req);
+      const finalHtml = await injectDynamicOgMeta(rawHtml, req);
       res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(finalHtml);
     });
   }

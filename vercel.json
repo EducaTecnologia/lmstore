@@ -11,13 +11,17 @@
         {
           "key": "Content-Type",
           "value": "image/jpeg"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
         }
       ]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!og-image\\.jpg|favicon\\.svg|manifest\\.json|assets/|api/).*)",
+      "source": "/((?!api/|assets/|.*\\.[a-zA-Z0-9]+$).*)",
       "destination": "/index.html"
     }
   ]
