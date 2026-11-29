@@ -14,12 +14,20 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { formatBRL, getDynamicInstallments } from '../utils/pricing';
 
 export const CheckoutModal: React.FC = () => {
   const {
+    cartSubtotal,
+    cartDiscount,
     cartTotal,
+    cartPixDiscount,
+    cartPixTotal,
     cartDeliveryFee,
     currentAddress,
+    selectedShippingMethod,
+    setSelectedShippingMethod,
+    shippingQuote,
     createOrder,
     setActiveView,
     showToast,
@@ -53,7 +61,9 @@ export const CheckoutModal: React.FC = () => {
   ];
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [deliveryWindow, setDeliveryWindow] = useState<'scheduled' | 'express'>('scheduled');
+  const [deliveryWindow, setDeliveryWindow] = useState<'scheduled' | 'express'>(
+    selectedShippingMethod === 'express' ? 'express' : 'scheduled'
+  );
   const [scheduledDate, setScheduledDate] = useState<string>(tomorrowIso);
   const [scheduledShift, setScheduledShift] = useState<string>('Manhã (08:00 - 12:00)');
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'credit_card' | 'money'>('pix');
@@ -69,12 +79,20 @@ export const CheckoutModal: React.FC = () => {
   const [installments, setInstallments] = useState(1);
   const [moneyChange, setMoneyChange] = useState('');
 
+  const { options: installmentOptions, maxInterestFree } = getDynamicInstallments(cartTotal);
+
   useEffect(() => {
     if (!isLoggedIn) {
       setPostLoginRedirect('checkout');
       setActiveView('login');
     }
   }, [isLoggedIn, setPostLoginRedirect, setActiveView]);
+
+  useEffect(() => {
+    if (!installmentOptions.some((opt) => opt.count === installments)) {
+      setInstallments(1);
+    }
+  }, [installmentOptions, installments]);
 
   if (!isLoggedIn) {
     return null;
@@ -96,7 +114,10 @@ export const CheckoutModal: React.FC = () => {
       ? 'Entrega Expressa (3 a 5h)'
       : scheduledShift;
 
-  const pixPayload = `00020126580014BR.GOV.BCB.PIX0136pix@lmstore.com.br520400005303986540${cartTotal.toFixed(2)}5802BR5920LM STORE MATERIAIS6009SAO PAULO62070503***6304`;
+  const activePixDiscount = paymentMethod === 'pix' ? cartPixDiscount : 0;
+  const finalCheckoutTotal = paymentMethod === 'pix' ? cartPixTotal : cartTotal;
+
+  const pixPayload = `00020126580014BR.GOV.BCB.PIX0136pix@lmstore.com.br520400005303986540${finalCheckoutTotal.toFixed(2)}5802BR5920LM STORE MATERIAIS6009SAO PAULO62070503***6304`;
 
   const handleCopyPix = () => {
     navigator.clipboard.writeText(pixPayload);
@@ -250,7 +271,10 @@ export const CheckoutModal: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => setDeliveryWindow('scheduled')}
+              onClick={() => {
+                setDeliveryWindow('scheduled');
+                setSelectedShippingMethod('standard');
+              }}
               className={`p-3.5 rounded-xl border-2 text-left cursor-pointer transition-all ${
                 deliveryWindow === 'scheduled'
                   ? 'border-amber-500 bg-amber-50/70 shadow-xs'
@@ -267,14 +291,18 @@ export const CheckoutModal: React.FC = () => {
                 </span>
               </div>
               <p className="text-[11px] text-stone-600 leading-snug">
-                Escolha o dia exato e o turno em que sua equipe estará no canteiro.
+                Escolha o dia exato e o turno em que sua equipe estará no canteiro ({shippingQuote.standardFee === 0 ? 'Frete Grátis' : `R$ ${formatBRL(shippingQuote.standardFee)}`}).
               </p>
             </button>
 
             <button
               type="button"
-              onClick={() => setDeliveryWindow('express')}
-              className={`p-3.5 rounded-xl border-2 text-left cursor-pointer transition-all ${
+              disabled={!shippingQuote.expressAvailable}
+              onClick={() => {
+                setDeliveryWindow('express');
+                setSelectedShippingMethod('express');
+              }}
+              className={`p-3.5 rounded-xl border-2 text-left cursor-pointer transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
                 deliveryWindow === 'express'
                   ? 'border-amber-500 bg-amber-50/70 shadow-xs'
                   : 'border-stone-200 hover:border-stone-300 bg-white'
@@ -286,7 +314,7 @@ export const CheckoutModal: React.FC = () => {
                   Entrega Expressa Hoje
                 </span>
                 <span className="text-[10px] bg-amber-400 text-stone-950 font-extrabold px-2 py-0.5 rounded">
-                  3 a 5 horas
+                  {shippingQuote.expressAvailable ? '3 a 5 horas' : 'Indisponível no CEP'}
                 </span>
               </div>
               <p className="text-[11px] text-stone-600 leading-snug">
@@ -413,9 +441,16 @@ export const CheckoutModal: React.FC = () => {
                 Forma de Pagamento
               </h3>
             </div>
-            <span className="text-base font-extrabold text-stone-950 font-mono-numbers">
-              R$ {cartTotal.toFixed(2).replace('.', ',')}
-            </span>
+            <div className="text-right">
+              {activePixDiscount > 0 && (
+                <span className="text-[11px] text-stone-400 line-through font-mono-numbers block leading-none">
+                  R$ {formatBRL(cartTotal)}
+                </span>
+              )}
+              <span className={`text-base font-extrabold font-mono-numbers ${activePixDiscount > 0 ? 'text-emerald-700' : 'text-stone-950'}`}>
+                R$ {formatBRL(finalCheckoutTotal)}
+              </span>
+            </div>
           </div>
 
           {/* Payment Method Selector Tabs */}
@@ -542,17 +577,19 @@ export const CheckoutModal: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-stone-700 font-semibold mb-1">Parcelamento</label>
+                <label className="block text-stone-700 font-semibold mb-1">
+                  Parcelamento (até {maxInterestFree}x sem juros)
+                </label>
                 <select
                   value={installments}
                   onChange={(e) => setInstallments(Number(e.target.value))}
-                  className="w-full p-2 bg-white border border-stone-200 rounded-lg"
+                  className="w-full p-2 bg-white border border-stone-200 rounded-lg font-medium"
                 >
-                  <option value={1}>1x de R$ {cartTotal.toFixed(2).replace('.', ',')} (sem juros)</option>
-                  <option value={2}>2x de R$ {(cartTotal / 2).toFixed(2).replace('.', ',')} (sem juros)</option>
-                  <option value={3}>3x de R$ {(cartTotal / 3).toFixed(2).replace('.', ',')} (sem juros)</option>
-                  <option value={6}>6x de R$ {(cartTotal / 6).toFixed(2).replace('.', ',')} (sem juros)</option>
-                  <option value={10}>10x de R$ {(cartTotal / 10).toFixed(2).replace('.', ',')} (sem juros)</option>
+                  {installmentOptions.map((opt) => (
+                    <option key={opt.count} value={opt.count}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -577,6 +614,51 @@ export const CheckoutModal: React.FC = () => {
             </div>
           )}
 
+          {/* Transparent Order Financial Breakdown */}
+          <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5 text-xs">
+            <div className="flex justify-between text-stone-600">
+              <span>Subtotal dos materiais</span>
+              <span className="font-mono-numbers">R$ {formatBRL(cartSubtotal)}</span>
+            </div>
+            {cartDiscount > 0 && (
+              <div className="flex justify-between text-amber-700 font-semibold">
+                <span>Desconto de cupom</span>
+                <span className="font-mono-numbers">- R$ {formatBRL(cartDiscount)}</span>
+              </div>
+            )}
+            {activePixDiscount > 0 ? (
+              <div className="flex justify-between text-emerald-700 font-bold">
+                <span>Desconto real no Pix (5% OFF)</span>
+                <span className="font-mono-numbers">- R$ {formatBRL(activePixDiscount)}</span>
+              </div>
+            ) : (
+              cartPixDiscount > 0 && (
+                <div className="flex justify-between items-center text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg">
+                  <span>Pague no Pix para economizar 5%:</span>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('pix')}
+                    className="font-extrabold underline cursor-pointer"
+                  >
+                    Aplicar -R$ {formatBRL(cartPixDiscount)}
+                  </button>
+                </div>
+              )
+            )}
+            <div className="flex justify-between text-stone-600">
+              <span>Frete ({effectiveShiftLabel})</span>
+              <span className="font-mono-numbers">
+                {cartDeliveryFee === 0 ? 'Grátis' : `R$ ${formatBRL(cartDeliveryFee)}`}
+              </span>
+            </div>
+            <div className="flex justify-between items-baseline pt-2 border-t border-stone-200 font-extrabold text-sm text-stone-950">
+              <span>Total a pagar</span>
+              <span className="font-mono-numbers text-base">
+                R$ {formatBRL(finalCheckoutTotal)}
+              </span>
+            </div>
+          </div>
+
           {/* Confirm Button */}
           <button
             onClick={handleFinishOrder}
@@ -589,7 +671,7 @@ export const CheckoutModal: React.FC = () => {
               <>
                 <span>Confirmar Pedido de Materiais</span>
                 <span className="font-mono-numbers text-slate-900 font-bold">
-                  (R$ {cartTotal.toFixed(2).replace('.', ',')})
+                  (R$ {formatBRL(finalCheckoutTotal)})
                 </span>
               </>
             )}

@@ -15,54 +15,66 @@ import {
   Check
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { formatBRL } from '../utils/pricing';
+import {
+  FREE_SHIPPING_THRESHOLD,
+  calculateCepShipping,
+  formatCep,
+  isValidCep,
+} from '../utils/shipping';
 
 export const FreightLogisticsModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
   isOpen,
   onClose
 }) => {
-  const { currentAddress, cartSubtotal, showToast } = useApp();
+  const { shippingCep, setShippingCep, deliveryZones, cartSubtotal, showToast } = useApp();
 
   const [activeTab, setActiveTab] = useState<'calculator' | 'rules' | 'fleet'>('calculator');
-  const [cepInput, setCepInput] = useState(currentAddress.cep || '01451-000');
+  const [cepInput, setCepInput] = useState(shippingCep || '01451-000');
   const [cargoType, setCargoType] = useState<'heavy' | 'medium' | 'light'>('heavy');
   const [selectedFleet, setSelectedFleet] = useState<'munck' | 'vuc' | 'express' | 'pickup'>('munck');
-  const [simulated, setSimulated] = useState(true);
 
   if (!isOpen) return null;
 
-  // Calculation Logic
-  const freeShippingThreshold = 250;
-  const isFreeShipping = cartSubtotal >= freeShippingThreshold || cepInput.startsWith('01') || cepInput.startsWith('04');
+  const freeShippingThreshold = FREE_SHIPPING_THRESHOLD;
+  const quote = calculateCepShipping({
+    cep: cepInput,
+    subtotal: cartSubtotal,
+    zones: deliveryZones,
+    isBulkyOrHeavy: cargoType === 'heavy',
+  });
+
+  const munckOption = quote.options.find((o) => o.id === 'munck');
+  const vucOption = quote.options.find((o) => o.id === 'vuc');
+  const expressOption = quote.options.find((o) => o.id === 'express');
+  const pickupOption = quote.options.find((o) => o.id === 'pickup');
 
   const getShippingFee = () => {
     if (selectedFleet === 'pickup') return 0;
-    if (isFreeShipping && selectedFleet !== 'express') return 0;
-    
-    switch (selectedFleet) {
-      case 'munck': return 39.90;
-      case 'vuc': return 29.90;
-      case 'express': return 49.90;
-      default: return 29.90;
-    }
+    if (selectedFleet === 'munck') return munckOption?.fee ?? quote.standardFee;
+    if (selectedFleet === 'vuc') return vucOption?.fee ?? quote.standardFee;
+    if (selectedFleet === 'express') return expressOption?.fee ?? 49.9;
+    return quote.standardFee;
   };
 
   const getDeliveryTime = () => {
-    switch (selectedFleet) {
-      case 'express': return 'Em até 3 horas';
-      case 'vuc': return 'Hoje (Janela de 4 horas)';
-      case 'munck': return '1 dia útil (com Agendamento no Canteiro)';
-      case 'pickup': return 'Pronto para Retirada em 2 horas (Grátis)';
-    }
+    if (selectedFleet === 'pickup') return pickupOption?.estimatedWindow || 'Pronto em até 2 horas';
+    if (selectedFleet === 'munck') return munckOption?.estimatedWindow || quote.standardEta;
+    if (selectedFleet === 'vuc') return vucOption?.estimatedWindow || quote.standardEta;
+    if (selectedFleet === 'express') return expressOption?.estimatedWindow || 'Indisponível para este CEP';
+    return quote.standardEta;
   };
 
   const handleSimulate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cepInput || cepInput.length < 8) {
+    if (!isValidCep(cepInput)) {
       showToast('Digite um CEP válido com 8 dígitos.', 'warning');
       return;
     }
-    setSimulated(true);
-    showToast(`Cotação de frete atualizada para o CEP ${cepInput}!`, 'success');
+    const formatted = formatCep(cepInput);
+    setCepInput(formatted);
+    setShippingCep(formatted);
+    showToast(`Cotação de frete atualizada para ${formatted} (${quote.regionName})!`, 'success');
   };
 
   return (
@@ -149,7 +161,7 @@ export const FreightLogisticsModal: React.FC<{ isOpen: boolean; onClose: () => v
                       type="text"
                       placeholder="01451-000"
                       value={cepInput}
-                      onChange={(e) => setCepInput(e.target.value)}
+                      onChange={(e) => setCepInput(formatCep(e.target.value))}
                       className="w-full pl-9 pr-3 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-mono font-bold text-stone-900 focus:outline-none focus:border-amber-500"
                     />
                   </div>
@@ -235,9 +247,11 @@ export const FreightLogisticsModal: React.FC<{ isOpen: boolean; onClose: () => v
                     </div>
                     <div className="text-right">
                       <span className="font-mono-numbers font-bold text-xs text-slate-950 block">
-                        {isFreeShipping ? 'Grátis' : 'R$ 39,90'}
+                        {munckOption?.isFree ? 'Grátis' : `R$ ${formatBRL(munckOption?.fee || 39.9)}`}
                       </span>
-                      <span className="text-[10px] text-emerald-700 font-semibold">1 dia útil</span>
+                      <span className="text-[10px] text-emerald-700 font-semibold">
+                        {munckOption?.estimatedWindow || quote.standardEta}
+                      </span>
                     </div>
                   </div>
 
@@ -261,19 +275,23 @@ export const FreightLogisticsModal: React.FC<{ isOpen: boolean; onClose: () => v
                     </div>
                     <div className="text-right">
                       <span className="font-mono-numbers font-bold text-xs text-slate-950 block">
-                        {isFreeShipping ? 'Grátis' : 'R$ 29,90'}
+                        {vucOption?.isFree ? 'Grátis' : `R$ ${formatBRL(vucOption?.fee || 29.9)}`}
                       </span>
-                      <span className="text-[10px] text-emerald-700 font-semibold">Hoje</span>
+                      <span className="text-[10px] text-emerald-700 font-semibold">
+                        {vucOption?.estimatedWindow || quote.standardEta}
+                      </span>
                     </div>
                   </div>
 
                   {/* Express Pick-up Vehicle */}
                   <div
-                    onClick={() => setSelectedFleet('express')}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${
-                      selectedFleet === 'express'
-                        ? 'border-amber-500 bg-amber-50/70 shadow-xs'
-                        : 'border-stone-200 hover:border-stone-300 bg-white'
+                    onClick={() => quote.expressAvailable && setSelectedFleet('express')}
+                    className={`p-3.5 rounded-2xl border-2 transition-all flex items-center justify-between ${
+                      !quote.expressAvailable
+                        ? 'opacity-50 cursor-not-allowed border-stone-200 bg-stone-50'
+                        : selectedFleet === 'express'
+                        ? 'border-amber-500 bg-amber-50/70 shadow-xs cursor-pointer'
+                        : 'border-stone-200 hover:border-stone-300 bg-white cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -281,13 +299,17 @@ export const FreightLogisticsModal: React.FC<{ isOpen: boolean; onClose: () => v
                         <Clock className="w-5 h-5" />
                       </div>
                       <div>
-                        <span className="font-bold text-xs text-stone-900 block">Picape Expressa 3 Horas</span>
+                        <span className="font-bold text-xs text-stone-900 block">Picape Expressa Obra</span>
                         <span className="text-[11px] text-stone-500">Despacho de emergência para reposição imediata de obra</span>
                       </div>
                     </div>
                     <div className="text-right">
-                      <span className="font-mono-numbers font-bold text-xs text-slate-950 block">R$ 49,90</span>
-                      <span className="text-[10px] text-amber-800 font-bold">Até 3 horas</span>
+                      <span className="font-mono-numbers font-bold text-xs text-slate-950 block">
+                        {quote.expressAvailable ? `R$ ${formatBRL(expressOption?.fee || 49.9)}` : 'Indisponível'}
+                      </span>
+                      <span className="text-[10px] text-amber-800 font-bold">
+                        {expressOption?.estimatedWindow || 'Fora do raio'}
+                      </span>
                     </div>
                   </div>
 
@@ -327,14 +349,14 @@ export const FreightLogisticsModal: React.FC<{ isOpen: boolean; onClose: () => v
                     {getDeliveryTime()}
                   </p>
                   <p className="text-xs text-stone-300 mt-0.5">
-                    Endereço cotado: CEP {cepInput} · Serviço de descarregamento homologado.
+                    Região: <strong className="text-white">{quote.regionName}</strong> · CEP {quote.cep}
                   </p>
                 </div>
 
                 <div className="text-left sm:text-right border-t sm:border-t-0 sm:border-l border-slate-800 pt-3 sm:pt-0 sm:pl-4 shrink-0">
                   <span className="text-[11px] text-stone-400 block">Valor Final do Frete</span>
                   <span className="text-2xl font-black text-amber-400 font-mono-numbers">
-                    {getShippingFee() === 0 ? 'GRÁTIS' : `R$ ${getShippingFee().toFixed(2).replace('.', ',')}`}
+                    {getShippingFee() === 0 ? 'GRÁTIS' : `R$ ${formatBRL(getShippingFee())}`}
                   </span>
                 </div>
               </div>

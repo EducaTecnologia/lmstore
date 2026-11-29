@@ -74,10 +74,10 @@ const AppContent: React.FC = () => {
 
         {/* Global Toast Notification */}
         {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 bg-stone-900 text-white text-xs font-semibold rounded-2xl shadow-2xl border border-stone-800 animate-in fade-in slide-in-from-bottom-5">
-            {toastMessage.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+          <div className="fixed top-16 right-4 sm:right-6 z-50 flex items-center gap-2 px-4 py-3 bg-slate-950 text-white text-xs font-semibold rounded-2xl shadow-2xl border border-slate-800 animate-in fade-in slide-in-from-top-3 max-w-sm">
+            {toastMessage.type === 'success' && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
             {toastMessage.type === 'warning' && <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />}
-            {toastMessage.type === 'info' && <Info className="w-4 h-4 text-blue-400 shrink-0" />}
+            {toastMessage.type === 'info' && <Info className="w-4 h-4 text-sky-400 shrink-0" />}
             <span>{toastMessage.text}</span>
           </div>
         )}
@@ -121,10 +121,10 @@ const AppContent: React.FC = () => {
 
       {/* Global Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-20 md:bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 bg-stone-900 text-white text-xs font-semibold rounded-2xl shadow-2xl border border-stone-800 animate-in fade-in slide-in-from-bottom-5">
-          {toastMessage.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+        <div className="fixed top-20 right-4 sm:right-6 z-50 flex items-center gap-2 px-4 py-3 bg-slate-950 text-white text-xs font-semibold rounded-2xl shadow-2xl border border-slate-800 animate-in fade-in slide-in-from-top-3 max-w-sm">
+          {toastMessage.type === 'success' && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
           {toastMessage.type === 'warning' && <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />}
-          {toastMessage.type === 'info' && <Info className="w-4 h-4 text-blue-400 shrink-0" />}
+          {toastMessage.type === 'info' && <Info className="w-4 h-4 text-sky-400 shrink-0" />}
           <span>{toastMessage.text}</span>
         </div>
       )}

@@ -15,6 +15,7 @@ import { useApp } from '../context/AppContext';
 import { Product } from '../types';
 import { OptimizedImage } from './OptimizedImage';
 import { StockAlertModal } from './StockAlertModal';
+import { formatBRL, getDynamicInstallments, getPixPrice } from '../utils/pricing';
 
 export const WishlistView: React.FC = () => {
   const {
@@ -125,7 +126,8 @@ export const WishlistView: React.FC = () => {
             const discountPct = hasDiscount
               ? Math.round(((product.price - product.salePrice!) / product.price) * 100)
               : 0;
-            const installmentValue = (currentPrice / 10).toFixed(2).replace('.', ',');
+            const pixPrice = getPixPrice(currentPrice);
+            const { maxInterestFree, bestInstallmentValue } = getDynamicInstallments(currentPrice);
             const isOutOfStock = product.stock <= 0;
             const isAlertActive = isSubscribedToStockAlert(product.id);
 
@@ -203,15 +205,24 @@ export const WishlistView: React.FC = () => {
                       )}
                       <div className="flex items-baseline gap-1.5 flex-wrap">
                         <span className="text-lg font-extrabold text-slate-950 font-mono-numbers leading-none">
-                          R$ {currentPrice.toFixed(2).replace('.', ',')}
+                          R$ {formatBRL(currentPrice)}
                         </span>
                         <span className="text-[10px] text-slate-500">/{product.unit}</span>
                         {hasDiscount && (
                           <span className="text-[11px] font-bold text-red-600">{discountPct}% OFF</span>
                         )}
                       </div>
+                      <p className="text-[10px] font-bold text-emerald-700 mt-1 font-mono-numbers">
+                        R$ {formatBRL(pixPrice)} no Pix (5% OFF)
+                      </p>
                       <p className="text-[10px] text-slate-600 mt-0.5">
-                        em <span className="font-semibold text-slate-800">10x R$ {installmentValue}</span> sem juros
+                        {maxInterestFree > 1 ? (
+                          <>
+                            ou <span className="font-semibold text-slate-800">{maxInterestFree}x de R$ {formatBRL(bestInstallmentValue)}</span> sem juros
+                          </>
+                        ) : (
+                          <span>no cartão em 1x sem juros</span>
+                        )}
                       </p>
                       <div className={`mt-1 flex items-center gap-1 text-[10px] font-bold ${isOutOfStock ? 'text-red-600' : 'text-amber-700'}`}>
                         {isOutOfStock ? (

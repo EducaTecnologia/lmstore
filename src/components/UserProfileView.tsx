@@ -69,6 +69,7 @@ export const UserProfileView: React.FC = () => {
   const [showCardModal, setShowCardModal] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [deleteAddressConfirm, setDeleteAddressConfirm] = useState<{ id: string; label: string } | null>(null);
 
   // Hidden file input for Avatar upload
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1014,7 +1015,7 @@ export const UserProfileView: React.FC = () => {
                 <div>
                   <span className="text-[11px] text-slate-500">Total do Pedido</span>
                   <p className="text-sm font-extrabold font-mono-numbers text-slate-900">
-                    R$ {order.items.reduce((acc, i) => acc + i.total, 0).toFixed(2).replace('.', ',')}
+                    R$ {order.total.toFixed(2).replace('.', ',')}
                   </p>
                 </div>
 
@@ -1110,11 +1111,7 @@ export const UserProfileView: React.FC = () => {
 
                       {savedAddresses.length > 1 && (
                         <button
-                          onClick={() => {
-                            if (window.confirm(`Tem certeza que deseja excluir o endereço "${addr.label}"?`)) {
-                              deleteSavedAddress(addr.id);
-                            }
-                          }}
+                          onClick={() => setDeleteAddressConfirm({ id: addr.id, label: addr.label })}
                           className="p-1.5 text-rose-500 hover:text-rose-700 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                           title="Excluir endereço"
                         >
@@ -1527,6 +1524,42 @@ export const UserProfileView: React.FC = () => {
                 className="py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-sm"
               >
                 Sim, Sair
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIRMAR EXCLUSÃO DE ENDEREÇO */}
+      {deleteAddressConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 animate-in zoom-in-95 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <h4 className="font-display font-black text-base text-slate-900">
+              Excluir "{deleteAddressConfirm.label}"?
+            </h4>
+            <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+              Este endereço de entrega será removido dos seus canteiros cadastrados.
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteAddressConfirm(null)}
+                className="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteSavedAddress(deleteAddressConfirm.id);
+                  setDeleteAddressConfirm(null);
+                }}
+                className="py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-sm"
+              >
+                Excluir Endereço
               </button>
             </div>
           </div>

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OptimizedImage } from './OptimizedImage';
+import { formatBRL } from '../utils/pricing';
 
 export const OrderTrackingView: React.FC = () => {
   const {
@@ -73,8 +74,8 @@ export const OrderTrackingView: React.FC = () => {
       'customer',
       {
         metrics: [
-          { label: 'Valor Total', value: `R$ ${order.total.toFixed(2).replace('.', ',')}` },
-          { label: 'Forma de Pagamento', value: order.paymentMethod.toUpperCase() },
+          { label: 'Valor Total', value: formatBRL(order.total) },
+          { label: 'Forma de Pagamento', value: order.paymentMethod === 'pix' ? 'PIX (5% OFF)' : order.paymentMethod.toUpperCase() },
           { label: 'Status da Entrega', value: order.status.toUpperCase() },
           { label: 'Distância do Hub', value: `${order.distanceKm} km` },
         ],
@@ -82,9 +83,9 @@ export const OrderTrackingView: React.FC = () => {
         items: order.items.map((i) => [
           i.productName,
           `${i.quantity}x`,
-          `R$ ${i.unitPrice.toFixed(2).replace('.', ',')}`,
+          formatBRL(i.unitPrice),
           i.lotNumber || 'LT-OBRA',
-          `R$ ${i.total.toFixed(2).replace('.', ',')}`,
+          formatBRL(i.total),
         ]),
         summary: `Entrega destinada ao canteiro de obras de ${order.customerName} em ${order.address.street}, ${order.address.number} - ${order.address.neighborhood}, ${order.address.city}/${order.address.state}. Compra com garantia de qualidade LM Store e normas ABNT.`,
       }
@@ -318,12 +319,12 @@ export const OrderTrackingView: React.FC = () => {
                     <div className="truncate">
                       <p className="font-semibold text-stone-900 truncate">{item.productName}</p>
                       <span className="text-[10px] text-stone-400 block font-mono-numbers">
-                        {item.quantity}x R$ {item.unitPrice.toFixed(2).replace('.', ',')} · Lote: {item.lotNumber}
+                        {item.quantity}x {formatBRL(item.unitPrice)} · Lote: {item.lotNumber}
                       </span>
                     </div>
                   </div>
                   <span className="font-bold text-stone-900 font-mono-numbers shrink-0 ml-2">
-                    R$ {item.total.toFixed(2).replace('.', ',')}
+                    {formatBRL(item.total)}
                   </span>
                 </div>
               ))}
@@ -332,21 +333,21 @@ export const OrderTrackingView: React.FC = () => {
             <div className="mt-4 pt-3 border-t border-stone-200 space-y-1.5 text-xs text-stone-600">
               <div className="flex justify-between">
                 <span>Subtotal:</span>
-                <span className="font-mono-numbers">R$ {order.subtotal.toFixed(2).replace('.', ',')}</span>
+                <span className="font-mono-numbers">{formatBRL(order.subtotal)}</span>
               </div>
               {order.discount > 0 && (
-                <div className="flex justify-between text-amber-600 font-semibold">
-                  <span>Desconto:</span>
-                  <span className="font-mono-numbers">- R$ {order.discount.toFixed(2).replace('.', ',')}</span>
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>{order.paymentMethod === 'pix' ? 'Descontos (Cupom / Pix 5%):' : 'Desconto:'}</span>
+                  <span className="font-mono-numbers">- {formatBRL(order.discount)}</span>
                 </div>
               )}
               <div className="flex justify-between">
                 <span>Frete:</span>
-                <span className="font-mono-numbers">R$ {order.deliveryFee.toFixed(2).replace('.', ',')}</span>
+                <span className="font-mono-numbers">{order.deliveryFee === 0 ? 'Grátis' : formatBRL(order.deliveryFee)}</span>
               </div>
               <div className="flex justify-between font-extrabold text-sm text-stone-900 pt-2 border-t border-stone-100">
                 <span>Total Pago:</span>
-                <span className="font-mono-numbers">R$ {order.total.toFixed(2).replace('.', ',')}</span>
+                <span className="font-mono-numbers">{formatBRL(order.total)}</span>
               </div>
             </div>
           </div>

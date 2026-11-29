@@ -10,13 +10,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
-
-function normalizeText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
+import { searchProducts } from '../utils/search';
 
 export const CategoryPageView: React.FC = () => {
   const {
@@ -27,13 +21,13 @@ export const CategoryPageView: React.FC = () => {
     setActiveView,
     searchQuery,
     setSearchQuery,
-    setBotOpen
+    openUnifiedAssistant
   } = useApp();
 
   const [sortOption, setSortOption] = useState<'relevance' | 'price_asc' | 'price_desc' | 'discount'>('relevance');
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [onlyPromo, setOnlyPromo] = useState(false);
-  const [onlyInStock, setOnlyInStock] = useState(true);
+  const [onlyInStock, setOnlyInStock] = useState(false);
   const [selectedSubcategory, setSelectedSubcategory] = useState<string | null>(null);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
@@ -50,25 +44,10 @@ export const CategoryPageView: React.FC = () => {
 
   const hasSearch = searchQuery.trim().length > 0;
 
-  // Base list filtered by Category and/or Global Search Query
+  // Base list filtered by Category and/or Global Search Query (with synonyms)
   const baseProducts = useMemo(() => {
-    let list = currentCategory
-      ? products.filter((p) => p.categoryId === currentCategory.id)
-      : [...products];
-
-    if (hasSearch) {
-      const q = normalizeText(searchQuery.trim());
-      const words = q.split(/\s+/);
-      list = list.filter((p) => {
-        const haystack = normalizeText(
-          `${p.name} ${p.brand || ''} ${p.producer} ${p.categoryName} ${p.subcategory} ${p.sku} ${p.description}`
-        );
-        return words.every((word) => haystack.includes(word));
-      });
-    }
-
-    return list;
-  }, [products, currentCategory, hasSearch, searchQuery]);
+    return searchProducts(products, searchQuery, currentCategory?.id || null);
+  }, [products, currentCategory, searchQuery]);
 
   // Subcategories available in the current scope
   const subcategories = useMemo(() => {
@@ -120,6 +99,7 @@ export const CategoryPageView: React.FC = () => {
     setSelectedSubcategory(null);
     setSelectedBrand(null);
     setOnlyPromo(false);
+    setOnlyInStock(false);
     setSearchQuery('');
   };
 
@@ -201,7 +181,7 @@ export const CategoryPageView: React.FC = () => {
                 <SlidersHorizontal className="w-4 h-4 text-amber-600" />
                 Filtros
               </h3>
-              {(selectedSubcategory || selectedBrand || onlyPromo || hasSearch) && (
+              {(selectedSubcategory || selectedBrand || onlyPromo || onlyInStock || hasSearch) && (
                 <button
                   onClick={clearAllFilters}
                   className="text-[11px] font-semibold text-amber-700 hover:underline cursor-pointer"
@@ -353,7 +333,7 @@ export const CategoryPageView: React.FC = () => {
             >
               <Filter className="w-3.5 h-3.5 text-amber-600" />
               <span>Filtrar</span>
-              {(selectedSubcategory || selectedBrand || onlyPromo || currentCategory) && (
+              {(selectedSubcategory || selectedBrand || onlyPromo || onlyInStock || currentCategory) && (
                 <span className="w-2 h-2 rounded-full bg-amber-600" />
               )}
             </button>
@@ -378,7 +358,7 @@ export const CategoryPageView: React.FC = () => {
           </div>
 
           {/* Active filter chips */}
-          {(selectedSubcategory || selectedBrand || onlyPromo || hasSearch) && (
+          {(selectedSubcategory || selectedBrand || onlyPromo || onlyInStock || hasSearch) && (
             <div className="flex flex-wrap items-center gap-2 mb-4">
               {hasSearch && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-800 text-xs font-medium">
@@ -412,6 +392,14 @@ export const CategoryPageView: React.FC = () => {
                   </button>
                 </span>
               )}
+              {onlyInStock && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-800 text-xs font-medium">
+                  Pronta Entrega
+                  <button onClick={() => setOnlyInStock(false)} className="cursor-pointer ml-0.5">
+                    <X className="w-3 h-3 hover:text-slate-600" />
+                  </button>
+                </span>
+              )}
             </div>
           )}
 
@@ -441,7 +429,13 @@ export const CategoryPageView: React.FC = () => {
                   Ver Todos os Produtos
                 </button>
                 <button
-                  onClick={() => setBotOpen(true)}
+                  onClick={() =>
+                    openUnifiedAssistant({
+                      presetPrompt: hasSearch
+                        ? `Não achei "${searchQuery}" no catálogo, preciso de sugestão ou orçamento.`
+                        : undefined,
+                    })
+                  }
                   className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-lg text-xs font-bold transition-colors cursor-pointer"
                 >
                   Consultar Assistente de IA
@@ -559,7 +553,7 @@ export const CategoryPageView: React.FC = () => {
               )}
 
               <div className="pt-3 border-t border-slate-100 space-y-3">
-                <label className="flex items-center gap-3 text-xs text-slate-800">
+                <label className="flex items-center gap-3 text-xs text-slate-800 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={onlyPromo}
@@ -567,6 +561,16 @@ export const CategoryPageView: React.FC = () => {
                     className="w-4 h-4 rounded text-amber-600 accent-amber-600"
                   />
                   <span>Apenas Ofertas & Promoções</span>
+                </label>
+
+                <label className="flex items-center gap-3 text-xs text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={onlyInStock}
+                    onChange={(e) => setOnlyInStock(e.target.checked)}
+                    className="w-4 h-4 rounded text-amber-600 accent-amber-600"
+                  />
+                  <span>Apenas em Pronta Entrega (Em estoque)</span>
                 </label>
               </div>
             </div>

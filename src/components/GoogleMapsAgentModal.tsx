@@ -3,7 +3,6 @@ import {
   MapPin,
   Navigation,
   Clock,
-  Leaf,
   ShieldCheck,
   Search,
   X,
@@ -36,10 +35,10 @@ export const GoogleMapsAgentModal: React.FC = () => {
   };
 
   const partnerHubs = [
-    { name: 'Sítio Boa Esperança (Hortifrúti)', city: 'Holambra - SP', dist: '124 km', time: '1h 40m' },
-    { name: 'Fazenda Santa Cecília (Cafés Alta Mogiana)', city: 'Franca - SP', dist: '390 km', time: '4h 15m' },
-    { name: 'Queijaria Serra da Canastra', city: 'São Roque de Minas - MG', dist: '480 km', time: '5h 30m' },
-    { name: 'Hortas Hidropônicas do Mogi', city: 'Mogi das Cruzes - SP', dist: '62 km', time: '55m' },
+    { name: 'CD Matriz Jaguaré (Paletizados & Aço)', city: 'São Paulo - SP', dist: '8,4 km', time: '22 min' },
+    { name: 'Centro Logístico ABC (Pisos & Tintas)', city: 'Santo André - SP', dist: '21 km', time: '38 min' },
+    { name: 'Galpão Anhanguera (Cimento & Blocos)', city: 'Osasco - SP', dist: '16 km', time: '30 min' },
+    { name: 'Pátio Leste Munck (Telhas & Tubos 6m)', city: 'Guarulhos - SP', dist: '24 km', time: '42 min' },
   ];
 
   return (

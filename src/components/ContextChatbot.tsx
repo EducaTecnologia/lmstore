@@ -23,6 +23,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { formatBRL, getPixPrice } from '../utils/pricing';
 
 type AttachmentSlotLabel =
   | 'Foto do Material / Lista'
@@ -44,6 +45,10 @@ export const ContextChatbot: React.FC = () => {
     botLoading,
     botMessages,
     sendBotMessage,
+    botPresetPrompt,
+    setBotPresetPrompt,
+    botPresetHelperMode,
+    setBotPresetHelperMode,
     orders,
     cart,
     products,
@@ -74,6 +79,18 @@ export const ContextChatbot: React.FC = () => {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [botMessages, botOpen, botLoading]);
+
+  useEffect(() => {
+    if (!botOpen) return;
+    if (botPresetHelperMode) {
+      setHelperMode(botPresetHelperMode);
+      setBotPresetHelperMode(null);
+    }
+    if (botPresetPrompt) {
+      setInput(botPresetPrompt);
+      setBotPresetPrompt(null);
+    }
+  }, [botOpen, botPresetPrompt, botPresetHelperMode, setBotPresetPrompt, setBotPresetHelperMode]);
 
   if (!botOpen) {
     return (
@@ -418,7 +435,7 @@ export const ContextChatbot: React.FC = () => {
                     <div className="flex items-center justify-between pt-1 border-t border-stone-800">
                       <span className="text-stone-300">Custo Estimado:</span>
                       <span className="font-black text-amber-400 font-mono-numbers text-xs">
-                        R$ {Number(msg.roomEstimate.estimatedCostBRL || 0).toFixed(2).replace('.', ',')}
+                        {formatBRL(Number(msg.roomEstimate.estimatedCostBRL || 0))}
                       </span>
                     </div>
                   </div>
@@ -453,7 +470,7 @@ export const ContextChatbot: React.FC = () => {
                     <div className="flex items-center justify-between pt-1 border-t border-stone-800">
                       <span className="text-stone-300">Custo Estimado:</span>
                       <span className="font-black text-amber-400 font-mono-numbers text-xs">
-                        R$ {Number(msg.paintEstimate.estimatedCostBRL || 0).toFixed(2).replace('.', ',')}
+                        {formatBRL(Number(msg.paintEstimate.estimatedCostBRL || 0))}
                       </span>
                     </div>
                   </div>
@@ -504,12 +521,13 @@ export const ContextChatbot: React.FC = () => {
                         <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />
                         Lista de Materiais & Opções LM Store
                       </span>
-                      {matchedProductsForAll.length > 1 && (
+                      {matchedProductsForAll.filter((p) => p.stock > 0).length > 1 && (
                         <button
                           type="button"
                           onClick={() => {
-                            matchedProductsForAll.forEach((p) => addToCart(p, 1));
-                            showToast(`${matchedProductsForAll.length} materiais adicionados ao carrinho!`, 'success');
+                            const inStock = matchedProductsForAll.filter((p) => p.stock > 0);
+                            inStock.forEach((p) => addToCart(p, 1));
+                            showToast(`${inStock.length} materiais adicionados ao carrinho!`, 'success');
                           }}
                           className="text-[10px] font-black text-amber-800 hover:text-amber-950 underline cursor-pointer"
                         >
@@ -523,6 +541,7 @@ export const ContextChatbot: React.FC = () => {
                         const matched = products.find((p) => p.id === item.matchedProductId);
                         const hasPromo = matched && (matched.isPromo || (matched.salePrice !== undefined && matched.salePrice < matched.price));
                         const finalPrice = matched ? (matched.salePrice ?? matched.price) : null;
+                        const isOutOfStock = matched ? matched.stock <= 0 : false;
 
                         return (
                           <div
@@ -547,9 +566,14 @@ export const ContextChatbot: React.FC = () => {
                                 </p>
                               </div>
                               {finalPrice !== null && (
-                                <span className="font-mono-numbers font-black text-stone-900 text-[11px] shrink-0">
-                                  R$ {finalPrice.toFixed(2).replace('.', ',')}
-                                </span>
+                                <div className="text-right shrink-0">
+                                  <span className="font-mono-numbers font-black text-stone-900 text-[11px] block">
+                                    {formatBRL(finalPrice)}
+                                  </span>
+                                  <span className="font-mono-numbers font-bold text-emerald-700 text-[9px] block">
+                                    {formatBRL(getPixPrice(finalPrice))} no Pix
+                                  </span>
+                                </div>
                               )}
                             </div>
 
@@ -561,16 +585,26 @@ export const ContextChatbot: React.FC = () => {
                                   className="flex-1 py-1 px-2 rounded-lg bg-white hover:bg-amber-50 border border-stone-200 text-stone-800 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
                                 >
                                   <ExternalLink className="w-3 h-3 text-amber-600" />
-                                  <span>Ver Opção / Link</span>
+                                  <span>{isOutOfStock ? 'Ver / Avise-me' : 'Ver Opção / Link'}</span>
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => addToCart(matched, 1)}
-                                  className="py-1 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-stone-950 text-[10px] font-black flex items-center gap-1 cursor-pointer transition-colors"
-                                >
-                                  <ShoppingCart className="w-3 h-3" />
-                                  <span>Comprar</span>
-                                </button>
+                                {isOutOfStock ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openProductDetail(matched)}
+                                    className="py-1 px-2.5 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-700 text-[10px] font-bold cursor-pointer transition-colors"
+                                  >
+                                    Esgotado
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => addToCart(matched, 1)}
+                                    className="py-1 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-stone-950 text-[10px] font-black flex items-center gap-1 cursor-pointer transition-colors"
+                                  >
+                                    <ShoppingCart className="w-3 h-3" />
+                                    <span>Comprar</span>
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>

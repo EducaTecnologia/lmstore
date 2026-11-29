@@ -11,10 +11,14 @@ import {
   Check,
   X,
   ChevronLeft,
-  Award
+  Award,
+  MapPin,
+  QrCode
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OptimizedImage } from './OptimizedImage';
+import { formatBRL, getDynamicInstallments } from '../utils/pricing';
+import { FREE_SHIPPING_THRESHOLD, formatCep, isValidCep } from '../utils/shipping';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -26,6 +30,13 @@ export const CartDrawer: React.FC = () => {
     cartDiscount,
     cartDeliveryFee,
     cartTotal,
+    cartPixDiscount,
+    cartPixTotal,
+    shippingCep,
+    setShippingCep,
+    selectedShippingMethod,
+    setSelectedShippingMethod,
+    shippingQuote,
     appliedCoupon,
     applyCoupon,
     removeCoupon,
@@ -41,10 +52,24 @@ export const CartDrawer: React.FC = () => {
 
   const [couponCode, setCouponCode] = useState('');
   const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
+  const [cepDraft, setCepDraft] = useState(shippingCep || '01451-000');
 
-  const freeShippingThreshold = 250;
+  const freeShippingThreshold = FREE_SHIPPING_THRESHOLD;
   const remainingForFreeShipping = Math.max(0, freeShippingThreshold - cartSubtotal);
   const freeShippingPercent = Math.min(100, Math.round((cartSubtotal / freeShippingThreshold) * 100));
+  const { maxInterestFree, bestInstallmentValue } = getDynamicInstallments(cartTotal);
+
+  const handleApplyCep = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isValidCep(cepDraft)) {
+      showToast('Informe um CEP válido com 8 dígitos.', 'warning');
+      return;
+    }
+    const formatted = formatCep(cepDraft);
+    setCepDraft(formatted);
+    setShippingCep(formatted);
+    showToast(`Frete recalculado para o CEP ${formatted}!`, 'success');
+  };
 
   const handleApplyCoupon = (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,7 +133,7 @@ export const CartDrawer: React.FC = () => {
           </p>
           <button
             onClick={() => {
-              setSelectedCategorySlug('estrutura-e-alvenaria');
+              setSelectedCategorySlug('estrutura-alvenaria');
               setActiveView('category');
             }}
             className="mt-6 px-6 py-3 rounded-full bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-md shadow-amber-500/20 transition-all cursor-pointer active:scale-95"
@@ -127,8 +152,10 @@ export const CartDrawer: React.FC = () => {
                 <span className="flex items-center gap-2">
                   <Truck className="w-4 h-4 text-amber-600 shrink-0" />
                   {remainingForFreeShipping > 0
-                    ? `Falta apenas R$ ${remainingForFreeShipping.toFixed(2).replace('.', ',')} para FRETE GRÁTIS na grande SP!`
-                    : '🎉 Parabéns! Você ganhou Frete Grátis na sua entrega!'}
+                    ? `Falta apenas R$ ${formatBRL(remainingForFreeShipping)} para FRETE GRÁTIS na Grande SP!`
+                    : shippingQuote.isGrandeSp
+                    ? 'Parabéns! Você ganhou Frete Grátis na entrega padrão para sua região!'
+                    : 'Você atingiu o valor mínimo! Confira a tarifa reduzida para seu CEP abaixo.'}
                 </span>
                 <span className="font-mono-numbers font-semibold text-amber-900">{freeShippingPercent}%</span>
               </div>
@@ -309,27 +336,108 @@ export const CartDrawer: React.FC = () => {
                 )}
               </div>
 
+              {/* Inline CEP Shipping Estimator */}
+              <div className="mt-4 pb-4 border-b border-stone-100 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-stone-800 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Calcular Frete na Obra</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-amber-800">
+                    {shippingQuote.regionName}
+                  </span>
+                </div>
+
+                <form onSubmit={handleApplyCep} className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="00000-000"
+                    value={cepDraft}
+                    onChange={(e) => setCepDraft(formatCep(e.target.value))}
+                    className="flex-1 px-3 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono font-semibold text-stone-800 focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                  >
+                    Calcular
+                  </button>
+                </form>
+
+                <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedShippingMethod('standard')}
+                    className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      selectedShippingMethod === 'standard'
+                        ? 'border-amber-500 bg-amber-50 text-slate-950 font-bold'
+                        : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+                    }`}
+                  >
+                    <span className="block truncate">Canteiro</span>
+                    <span className="font-mono-numbers font-extrabold block mt-0.5">
+                      {shippingQuote.standardFee === 0 ? 'Grátis' : `R$ ${formatBRL(shippingQuote.standardFee)}`}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!shippingQuote.expressAvailable}
+                    onClick={() => setSelectedShippingMethod('express')}
+                    className={`p-2 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      selectedShippingMethod === 'express'
+                        ? 'border-amber-500 bg-amber-50 text-slate-950 font-bold'
+                        : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+                    }`}
+                  >
+                    <span className="block truncate">Expressa</span>
+                    <span className="font-mono-numbers font-extrabold block mt-0.5">
+                      {shippingQuote.expressAvailable
+                        ? `R$ ${formatBRL(shippingQuote.options.find((o) => o.id === 'express')?.fee || 39.9)}`
+                        : 'Indisponível'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedShippingMethod('pickup')}
+                    className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      selectedShippingMethod === 'pickup'
+                        ? 'border-amber-500 bg-amber-50 text-slate-950 font-bold'
+                        : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300'
+                    }`}
+                  >
+                    <span className="block truncate">Retira CD 2h</span>
+                    <span className="font-mono-numbers font-extrabold text-emerald-700 block mt-0.5">
+                      Grátis
+                    </span>
+                  </button>
+                </div>
+              </div>
+
               {/* Price Details */}
               <div className="mt-4 space-y-2.5 text-xs sm:text-sm">
                 <div className="flex items-center justify-between text-stone-600">
                   <span>Subtotal de produtos</span>
-                  <span className="font-mono-numbers text-stone-800">R$ {cartSubtotal.toFixed(2).replace('.', ',')}</span>
+                  <span className="font-mono-numbers text-stone-800">R$ {formatBRL(cartSubtotal)}</span>
                 </div>
 
                 {cartDiscount > 0 && (
                   <div className="flex items-center justify-between text-amber-600 font-medium">
                     <span>Desconto de cupom</span>
-                    <span className="font-mono-numbers">- R$ {cartDiscount.toFixed(2).replace('.', ',')}</span>
+                    <span className="font-mono-numbers">- R$ {formatBRL(cartDiscount)}</span>
                   </div>
                 )}
 
                 <div className="flex items-center justify-between text-stone-600">
-                  <span>Frete estimado</span>
+                  <span>
+                    Frete ({selectedShippingMethod === 'pickup' ? 'Retira CD' : shippingQuote.cep})
+                  </span>
                   <span className="font-mono-numbers text-stone-800">
                     {cartDeliveryFee === 0 ? (
-                      <strong className="text-amber-700 font-bold uppercase text-[11px]">Grátis</strong>
+                      <strong className="text-emerald-700 font-bold uppercase text-[11px]">Grátis</strong>
                     ) : (
-                      `R$ ${cartDeliveryFee.toFixed(2).replace('.', ',')}`
+                      `R$ ${formatBRL(cartDeliveryFee)}`
                     )}
                   </span>
                 </div>
@@ -346,11 +454,33 @@ export const CartDrawer: React.FC = () => {
 
                 <div className="pt-4 border-t border-stone-200 flex items-baseline justify-between">
                   <div>
-                    <span className="text-sm sm:text-base font-bold text-stone-900 block">Total a pagar</span>
-                    <span className="text-[10px] text-stone-400">Em até 10x sem juros no cartão</span>
+                    <span className="text-sm sm:text-base font-bold text-stone-900 block">Total no Cartão</span>
+                    <span className="text-[11px] text-stone-500">
+                      {maxInterestFree > 1
+                        ? `Em até ${maxInterestFree}x de R$ ${formatBRL(bestInstallmentValue)} sem juros`
+                        : 'Em 1x sem juros no cartão'}
+                    </span>
                   </div>
                   <span className="text-xl sm:text-2xl font-extrabold text-stone-950 font-mono-numbers">
-                    R$ {cartTotal.toFixed(2).replace('.', ',')}
+                    R$ {formatBRL(cartTotal)}
+                  </span>
+                </div>
+
+                {/* Real Pix 5% OFF Highlight Box */}
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <QrCode className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <div className="min-w-0">
+                      <span className="text-xs font-extrabold text-emerald-900 block">
+                        À vista no Pix (5% OFF)
+                      </span>
+                      <span className="text-[10px] text-emerald-700 font-medium block">
+                        Economize R$ {formatBRL(cartPixDiscount)} no fechamento
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-base font-black text-emerald-800 font-mono-numbers shrink-0">
+                    R$ {formatBRL(cartPixTotal)}
                   </span>
                 </div>
               </div>

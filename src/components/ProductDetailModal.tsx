@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Star,
@@ -29,10 +29,20 @@ import {
   BellRing,
   Mail,
   Bell,
-  PackageX
+  PackageX,
+  QrCode,
+  Sparkles,
+  MapPin
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { OptimizedImage } from './OptimizedImage';
+import { formatBRL, getDynamicInstallments, getPixPrice } from '../utils/pricing';
+import {
+  FREE_SHIPPING_THRESHOLD,
+  calculateCepShipping,
+  formatCep,
+  isValidCep,
+} from '../utils/shipping';
 
 export const ProductDetailModal: React.FC = () => {
   const {
@@ -51,13 +61,27 @@ export const ProductDetailModal: React.FC = () => {
     toggleWishlist,
     currentUser,
     subscribeStockAlert,
-    isSubscribedToStockAlert
+    isSubscribedToStockAlert,
+    shippingCep,
+    setShippingCep,
+    deliveryZones,
+    cartSubtotal,
+    openUnifiedAssistant
   } = useApp();
 
   const [quantity, setQuantity] = useState(1);
-  const [cepInput, setCepInput] = useState('');
-  const [shippingCalculated, setShippingCalculated] = useState(false);
+  const [cepInput, setCepInput] = useState(shippingCep || '01451-000');
+  const [activeCepForQuote, setActiveCepForQuote] = useState(shippingCep || '01451-000');
+  const [shippingCalculated, setShippingCalculated] = useState(Boolean(shippingCep));
   const [activeTab, setActiveTab] = useState<'details' | 'specs' | 'reviews' | 'calc'>('details');
+
+  useEffect(() => {
+    if (shippingCep) {
+      setCepInput(shippingCep);
+      setActiveCepForQuote(shippingCep);
+      setShippingCalculated(true);
+    }
+  }, [shippingCep, selectedProduct?.id]);
 
   // Calculator states
   const [calcWidth, setCalcWidth] = useState<number>(4);
@@ -79,6 +103,20 @@ export const ProductDetailModal: React.FC = () => {
 
   const currentPrice = selectedProduct.salePrice ?? selectedProduct.price;
   const hasDiscount = selectedProduct.salePrice !== undefined && selectedProduct.salePrice < selectedProduct.price;
+  const pixPrice = getPixPrice(currentPrice);
+  const { maxInterestFree, bestInstallmentValue } = getDynamicInstallments(currentPrice);
+  const isBulkyProduct =
+    selectedProduct.categoryId === 'cat-estrutura' ||
+    selectedProduct.categoryId === 'cat-acabamento' ||
+    selectedProduct.unit === 'sc' ||
+    selectedProduct.unit === 'm2' ||
+    selectedProduct.unit === 'br';
+  const productQuote = calculateCepShipping({
+    cep: activeCepForQuote,
+    subtotal: Math.max(cartSubtotal, currentPrice * quantity),
+    zones: deliveryZones,
+    isBulkyOrHeavy: isBulkyProduct,
+  });
   const activeLot = selectedProduct.lots[0];
   const reviews = getProductReviews(selectedProduct.id);
 
@@ -144,9 +182,16 @@ export const ProductDetailModal: React.FC = () => {
 
   const handleCalculateShipping = (e: React.FormEvent) => {
     e.preventDefault();
-    if (cepInput.length >= 8) {
-      setShippingCalculated(true);
+    if (!isValidCep(cepInput)) {
+      showToast('Digite um CEP válido com 8 dígitos (ex: 01451-000).', 'warning');
+      return;
     }
+    const formatted = formatCep(cepInput);
+    setCepInput(formatted);
+    setActiveCepForQuote(formatted);
+    setShippingCep(formatted);
+    setShippingCalculated(true);
+    showToast(`Frete calculado para ${formatted}`, 'success');
   };
 
   const handleSubmitReview = (e: React.FormEvent) => {
@@ -348,17 +393,31 @@ export const ProductDetailModal: React.FC = () => {
                     <span>Embalagem / Medida: <strong className="text-stone-800">{selectedProduct.weightValue}</strong></span>
                   </div>
 
-                  {/* Price */}
-                  <div className="mt-3 flex items-baseline gap-2">
-                    <span className="text-2xl sm:text-3xl font-extrabold text-stone-950 font-mono-numbers">
-                      R$ {currentPrice.toFixed(2).replace('.', ',')}
-                    </span>
-                    {hasDiscount && (
-                      <span className="text-xs text-stone-400 line-through font-mono-numbers">
-                        R$ {selectedProduct.price.toFixed(2).replace('.', ',')}
+                  {/* Price, Pix 5% OFF & Dynamic Installments */}
+                  <div className="mt-3 space-y-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-2xl sm:text-3xl font-extrabold text-stone-950 font-mono-numbers">
+                        R$ {formatBRL(currentPrice)}
                       </span>
-                    )}
-                    <span className="text-xs text-stone-500 font-medium">/{selectedProduct.unit}</span>
+                      {hasDiscount && (
+                        <span className="text-xs text-stone-400 line-through font-mono-numbers">
+                          R$ {formatBRL(selectedProduct.price)}
+                        </span>
+                      )}
+                      <span className="text-xs text-stone-500 font-medium">/{selectedProduct.unit}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-extrabold font-mono-numbers">
+                        <QrCode className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>R$ {formatBRL(pixPrice)} no Pix (5% OFF)</span>
+                      </span>
+                      <span className="text-stone-600 text-[11px]">
+                        {maxInterestFree > 1
+                          ? `ou ${maxInterestFree}x de R$ ${formatBRL(bestInstallmentValue)} sem juros`
+                          : 'ou 1x sem juros no cartão'}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Social Sharing Bar (WhatsApp, Facebook, Instagram, Copy Link) */}
@@ -464,15 +523,24 @@ export const ProductDetailModal: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Shipping Estimator */}
+                  {/* Shipping Estimator by CEP */}
                   <div className="mt-4 pt-3 border-t border-stone-100">
+                    <div className="flex items-center justify-between text-[11px] text-stone-600 mb-1.5">
+                      <span className="font-bold text-stone-800 flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-amber-600" />
+                        Calcular Frete e Prazo na Obra
+                      </span>
+                      {shippingCalculated && (
+                        <span className="font-semibold text-amber-800">{productQuote.regionName}</span>
+                      )}
+                    </div>
                     <form onSubmit={handleCalculateShipping} className="flex gap-2">
                       <input
                         type="text"
-                        placeholder="Digite o CEP da obra (ex: 01451-000)"
+                        placeholder="Digite o CEP (ex: 01451-000)"
                         value={cepInput}
-                        onChange={(e) => setCepInput(e.target.value)}
-                        className="flex-1 px-3 py-1.5 bg-stone-100 border border-stone-200 rounded-lg text-xs focus:outline-none focus:border-amber-600"
+                        onChange={(e) => setCepInput(formatCep(e.target.value))}
+                        className="flex-1 px-3 py-1.5 bg-stone-100 border border-stone-200 rounded-lg text-xs font-mono font-semibold focus:outline-none focus:border-amber-600"
                       />
                       <button
                         type="submit"
@@ -482,15 +550,40 @@ export const ProductDetailModal: React.FC = () => {
                       </button>
                     </form>
                     {shippingCalculated && (
-                      <div className="mt-2 space-y-1">
-                        <p className="text-[11px] text-stone-800 flex items-center gap-1.5 bg-stone-50 p-2 rounded-lg border border-stone-200">
-                          <Truck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span>Entrega Canteiro de Obras (com descarregamento): <strong>1 a 2 dias úteis</strong> por R$ 39,00.</span>
-                        </p>
-                        <p className="text-[11px] text-stone-800 flex items-center gap-1.5 bg-amber-50/70 p-2 rounded-lg border border-amber-200">
-                          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span>Retirada Expressa no Balcão da Loja: <strong>Grátis em até 2 horas</strong> após confirmação.</span>
-                        </p>
+                      <div className="mt-2 space-y-1.5">
+                        {productQuote.options.slice(0, 3).map((opt) => (
+                          <div
+                            key={opt.id}
+                            className={`text-[11px] flex items-center justify-between gap-2 p-2 rounded-lg border ${
+                              opt.id === 'pickup'
+                                ? 'bg-amber-50/70 border-amber-200 text-stone-800'
+                                : 'bg-stone-50 border-stone-200 text-stone-800'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {opt.id === 'pickup' ? (
+                                <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              ) : (
+                                <Truck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              )}
+                              <span className="truncate">
+                                <strong>{opt.label}:</strong> {opt.estimatedWindow}
+                              </span>
+                            </div>
+                            <span
+                              className={`font-mono-numbers font-extrabold shrink-0 ${
+                                opt.isFree ? 'text-emerald-700' : 'text-stone-900'
+                              }`}
+                            >
+                              {opt.isFree ? 'Grátis' : `R$ ${formatBRL(opt.fee)}`}
+                            </span>
+                          </div>
+                        ))}
+                        {productQuote.isGrandeSp && productQuote.remainingForFreeShipping > 0 && (
+                          <p className="text-[10px] text-stone-500">
+                            Frete grátis na Grande SP em pedidos a partir de R$ {formatBRL(FREE_SHIPPING_THRESHOLD)}.
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -750,6 +843,25 @@ export const ProductDetailModal: React.FC = () => {
                         >
                           <ShoppingCart className="w-3.5 h-3.5" />
                           <span>Aplicar {recommendedQty} {selectedProduct.unit} e Adicionar ao Carrinho</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const isPaint = selectedProduct.categoryName.toLowerCase().includes('tinta');
+                            const isFloor =
+                              selectedProduct.categoryName.toLowerCase().includes('piso') ||
+                              selectedProduct.categoryName.toLowerCase().includes('acabamento');
+                            closeProductDetail();
+                            openUnifiedAssistant({
+                              helperMode: isPaint ? 'paint' : isFloor ? 'room' : 'none',
+                              presetPrompt: `Quero usar ${selectedProduct.name} (${recommendedQty} ${selectedProduct.unit}) em um espaço de ${calcWidth}m x ${calcLength}m. Gere a lista completa de materiais complementares e me ajude a simular.`,
+                            });
+                          }}
+                          className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold rounded-xl text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-700"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Abrir no Assistente Gemini IA (com Foto & Lista Completa)</span>
                         </button>
                       </div>
                     );

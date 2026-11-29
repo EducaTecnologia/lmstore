@@ -38,6 +38,12 @@ import {
   INITIAL_REVIEWS,
   INITIAL_SHOPPING_LISTS
 } from '../data/mockData';
+import { PIX_DISCOUNT_RATE, formatBRL } from '../utils/pricing';
+import {
+  CepShippingQuote,
+  calculateCepShipping,
+  formatCep,
+} from '../utils/shipping';
 
 interface AppContextType {
   currentUser: User;
@@ -79,6 +85,8 @@ interface AppContextType {
   cartDiscount: number;
   cartDeliveryFee: number;
   cartTotal: number;
+  cartPixDiscount: number;
+  cartPixTotal: number;
   cartCount: number;
   appliedCoupon: string | null;
   applyCoupon: (code: string) => { success: boolean; message: string };
@@ -114,6 +122,11 @@ interface AppContextType {
   // Delivery & Address & Zones CRUD
   currentAddress: Address;
   setCurrentAddress: (address: Address) => void;
+  shippingCep: string;
+  setShippingCep: (cep: string) => void;
+  selectedShippingMethod: 'standard' | 'express' | 'pickup';
+  setSelectedShippingMethod: (method: 'standard' | 'express' | 'pickup') => void;
+  shippingQuote: CepShippingQuote;
   deliveryZones: DeliveryZone[];
   addZone: (zone: Omit<DeliveryZone, 'id'>) => void;
   updateZone: (zone: DeliveryZone) => void;
@@ -181,9 +194,17 @@ interface AppContextType {
   setAdminSidebarCollapsed: (collapsed: boolean) => void;
   toggleAdminSidebar: () => void;
 
-  // Context-Aware Chatbot
+  // Context-Aware Chatbot & Unified AI Studio
   botOpen: boolean;
   setBotOpen: (open: boolean) => void;
+  botPresetPrompt: string | null;
+  setBotPresetPrompt: (prompt: string | null) => void;
+  botPresetHelperMode: 'none' | 'room' | 'paint' | null;
+  setBotPresetHelperMode: (mode: 'none' | 'room' | 'paint' | null) => void;
+  openUnifiedAssistant: (opts?: {
+    presetPrompt?: string;
+    helperMode?: 'none' | 'room' | 'paint';
+  }) => void;
   botLoading: boolean;
   botMessages: ContextChatMessage[];
   sendBotMessage: (
@@ -309,7 +330,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [activeInstitutionalSlug, setActiveInstitutionalSlug] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [currentAddress, setCurrentAddress] = useState<Address>(INITIAL_USERS[0].address!);
+  const [currentAddress, setCurrentAddressState] = useState<Address>(INITIAL_USERS[0].address!);
+  const [shippingCep, setShippingCepState] = useState<string>(() =>
+    getStored<string>('shipping_cep', INITIAL_USERS[0].address?.cep || '01451-000')
+  );
+  const [selectedShippingMethod, setSelectedShippingMethod] = useState<'standard' | 'express' | 'pickup'>('standard');
+  const setCurrentAddress = (address: Address) => {
+    setCurrentAddressState(address);
+    if (address?.cep) {
+      const formatted = formatCep(address.cep);
+      setShippingCepState(formatted);
+      setStored('shipping_cep', formatted);
+    }
+  };
+  const setShippingCep = (cep: string) => {
+    const formatted = formatCep(cep);
+    setShippingCepState(formatted);
+    setStored('shipping_cep', formatted);
+  };
   const [deliveryZones, setDeliveryZones] = useState<DeliveryZone[]>(() => getStored('zones', DELIVERY_ZONES));
   const [banners, setBanners] = useState<Banner[]>(() => {
     const stored = getStored<Banner[]>('banners', INITIAL_BANNERS);
@@ -396,7 +434,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Bot states
   const [botOpen, setBotOpen] = useState(false);
+  const [botPresetPrompt, setBotPresetPrompt] = useState<string | null>(null);
+  const [botPresetHelperMode, setBotPresetHelperMode] = useState<'none' | 'room' | 'paint' | null>(null);
   const [botLoading, setBotLoading] = useState(false);
+
+  const openUnifiedAssistant = (opts?: {
+    presetPrompt?: string;
+    helperMode?: 'none' | 'room' | 'paint';
+  }) => {
+    if (opts?.presetPrompt) {
+      setBotPresetPrompt(opts.presetPrompt);
+    }
+    if (opts?.helperMode) {
+      setBotPresetHelperMode(opts.helperMode);
+    }
+    setBotOpen(true);
+  };
   const [botMessages, setBotMessages] = useState<ContextChatMessage[]>([
     {
       id: 'msg-1',
@@ -726,13 +779,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const activeCouponObj = findActiveCoupon(appliedCoupon);
 
-  const baseShippingFee = cartSubtotal >= 120 ? 0 : 7.90;
+  const hasBulkyInCart = cart.some((item) =>
+    item.product.categoryId === 'cat-estrutura' ||
+    item.product.categoryId === 'cat-acabamento' ||
+    item.product.unit === 'sc' ||
+    item.product.unit === 'm2' ||
+    item.product.unit === 'br'
+  );
+
+  const shippingQuote = calculateCepShipping({
+    cep: shippingCep,
+    subtotal: cartSubtotal,
+    zones: deliveryZones,
+    isBulkyOrHeavy: hasBulkyInCart,
+  });
+
   const isFreeShippingCoupon =
     activeCouponObj?.type === 'shipping' ||
     appliedCoupon === 'KMFRETEGRATIS' ||
     appliedCoupon === 'FRETECAMPANHA';
 
-  const cartDeliveryFee = isFreeShippingCoupon ? 0 : baseShippingFee;
+  const selectedMethodFee = (() => {
+    if (cart.length === 0) return 0;
+    if (selectedShippingMethod === 'pickup') return 0;
+    if (selectedShippingMethod === 'express') {
+      const expOpt = shippingQuote.options.find((o) => o.id === 'express');
+      return expOpt ? expOpt.fee : shippingQuote.standardFee;
+    }
+    return shippingQuote.standardFee;
+  })();
+
+  const cartDeliveryFee =
+    cart.length === 0
+      ? 0
+      : isFreeShippingCoupon && selectedShippingMethod !== 'express'
+      ? 0
+      : selectedMethodFee;
 
   const cartDiscount = (() => {
     if (!activeCouponObj) return 0;
@@ -743,7 +825,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return Math.min(cartSubtotal, activeCouponObj.discount);
   })();
 
-  const cartTotal = Math.max(0, cartSubtotal - cartDiscount + cartDeliveryFee);
+  const netSubtotalAfterCoupon = Math.max(0, cartSubtotal - cartDiscount);
+  const cartTotal = Math.max(0, netSubtotalAfterCoupon + cartDeliveryFee);
+  const cartPixDiscount =
+    cart.length === 0
+      ? 0
+      : Math.round(netSubtotalAfterCoupon * PIX_DISCOUNT_RATE * 100) / 100;
+  const cartPixTotal = Math.max(0, netSubtotalAfterCoupon - cartPixDiscount + cartDeliveryFee);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const applyCoupon = (code: string) => {
@@ -982,6 +1070,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
+    const appliedPixDiscount = paymentMethod === 'pix' ? cartPixDiscount : 0;
+    const finalOrderDiscount = Math.round((cartDiscount + appliedPixDiscount) * 100) / 100;
+    const finalOrderTotal = Math.max(0, netSubtotalAfterCoupon - appliedPixDiscount + cartDeliveryFee);
+
     const newOrder: Order = {
       id: newOrderId,
       code: newCode,
@@ -1001,9 +1093,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lotNumber: item.product.lots[0]?.lotNumber || 'LT-PADRAO',
       })),
       subtotal: cartSubtotal,
-      discount: cartDiscount,
+      discount: finalOrderDiscount,
       deliveryFee: cartDeliveryFee,
-      total: cartTotal,
+      total: finalOrderTotal,
       status: 'pago',
       paymentMethod,
       paymentStatus: 'paid',
@@ -1027,8 +1119,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         {
           status: 'pago',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          label: paymentMethod === 'pix' ? 'Pagamento Pix Aprovado' : 'Pagamento Aprovado',
-          description: 'Transação confirmada. Iniciando separação dos materiais no CD.',
+          label: paymentMethod === 'pix' ? 'Pagamento Pix Aprovado (5% OFF)' : 'Pagamento Aprovado',
+          description:
+            appliedPixDiscount > 0
+              ? `Desconto Pix de R$ ${formatBRL(appliedPixDiscount)} aplicado. Iniciando separação dos materiais no CD.`
+              : 'Transação confirmada. Iniciando separação dos materiais no CD.',
         },
       ],
     };
@@ -1036,17 +1131,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setOrders(prev => [newOrder, ...prev]);
     setActiveOrder(newOrder);
 
-    const earnedPoints = Math.max(10, Math.round(cartTotal / 10));
-    earnLoyaltyPoints(earnedPoints, 'compra', `Compra Pedido #${newCode} (R$ ${cartTotal.toFixed(2).replace('.', ',')})`);
+    const earnedPoints = Math.max(10, Math.round(finalOrderTotal / 10));
+    earnLoyaltyPoints(earnedPoints, 'compra', `Compra Pedido #${newCode} (R$ ${formatBRL(finalOrderTotal)})`);
 
     const newTx: FinancialTransaction = {
       id: `tx-${Date.now()}`,
       orderId: newOrderId,
       type: 'receita_venda',
       description: `Venda Pedido #${newCode} (${paymentMethod})`,
-      amount: cartTotal,
-      fee: paymentMethod === 'pix' ? Math.round(cartTotal * 0.0099 * 100) / 100 : Math.round(cartTotal * 0.0299 * 100) / 100,
-      netAmount: cartTotal - (paymentMethod === 'pix' ? Math.round(cartTotal * 0.0099 * 100) / 100 : Math.round(cartTotal * 0.0299 * 100) / 100),
+      amount: finalOrderTotal,
+      fee: paymentMethod === 'pix' ? Math.round(finalOrderTotal * 0.0099 * 100) / 100 : Math.round(finalOrderTotal * 0.0299 * 100) / 100,
+      netAmount: finalOrderTotal - (paymentMethod === 'pix' ? Math.round(finalOrderTotal * 0.0099 * 100) / 100 : Math.round(finalOrderTotal * 0.0299 * 100) / 100),
       paymentMethod,
       status: 'concluido',
       date: new Date().toISOString().replace('T', ' ').slice(0, 16),
@@ -1084,14 +1179,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         let description = 'O status do seu pedido mudou.';
 
         if (status === 'separacao') {
-          label = 'Em Separação no CD Agro';
-          description = 'Itens frescos colhidos e embalados para despacho térmico.';
+          label = 'Em Separação no CD LM Store';
+          description = 'Materiais conferidos, separados por lote e paletizados para despacho.';
         } else if (status === 'em_entrega') {
           label = 'Saiu para Entrega';
-          description = 'Entregador parceiro a caminho do seu endereço.';
+          description = 'Motorista parceiro LM Store a caminho do canteiro de obras.';
         } else if (status === 'entregue') {
-          label = 'Pedido Entregue';
-          description = 'Entrega concluída com sucesso. Bom apetite!';
+          label = 'Pedido Entregue na Obra';
+          description = 'Descarregamento concluído com sucesso no endereço informado.';
         } else if (status === 'cancelado') {
           label = 'Pedido Cancelado';
           description = 'O pedido foi cancelado e o estorno processado.';
@@ -1666,6 +1761,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cartDiscount,
         cartDeliveryFee,
         cartTotal,
+        cartPixDiscount,
+        cartPixTotal,
         cartCount,
         appliedCoupon,
         applyCoupon,
@@ -1689,6 +1786,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSearchQuery,
         currentAddress,
         setCurrentAddress,
+        shippingCep,
+        setShippingCep,
+        selectedShippingMethod,
+        setSelectedShippingMethod,
+        shippingQuote,
         deliveryZones,
         addZone,
         updateZone,
@@ -1737,6 +1839,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleAdminSidebar,
         botOpen,
         setBotOpen,
+        botPresetPrompt,
+        setBotPresetPrompt,
+        botPresetHelperMode,
+        setBotPresetHelperMode,
+        openUnifiedAssistant,
         botLoading,
         botMessages,
         sendBotMessage,

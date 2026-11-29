@@ -115,15 +115,15 @@ export const DeliveryLogisticsView: React.FC = () => {
 
   const handleExportLogisticsPdf = () => {
     openReportModal(
-      'Relatório de Performance Logística & Despacho Urbano',
-      'Auditoria de rotas de entrega, cumprimento de SLAs, cobertura de zonas e cálculo de emissões evitadas.',
+      'Relatório de Performance Logística & Despacho de Cargas',
+      'Auditoria de rotas Munck/VUC, cumprimento de turnos agendados, cobertura de zonas e eficiência em canteiros.',
       'delivery',
       {
         metrics: [
           { label: 'Zonas Ativas', value: `${deliveryZones.filter(z => z.active).length} zonas` },
           { label: 'Entregas Hoje', value: `${deliveredToday + activeDeliveries.length} rotas` },
           { label: 'Tempo Médio Ciclo', value: '31 min' },
-          { label: 'CO2 Evitado (Rotas Eco)', value: '14.2 kg' },
+          { label: 'Frota Homologada', value: 'Munck 14T & VUC' },
         ],
         headers: ['Zona de Atendimento', 'Raio (km)', 'Taxa Base', 'Taxa/km', 'Pedido Mínimo', 'Prazo Médio', 'Status'],
         items: deliveryZones.map((z) => [
@@ -135,7 +135,7 @@ export const DeliveryLogisticsView: React.FC = () => {
           `${z.estimatedMinutes} min`,
           z.active ? 'ATIVA' : 'PAUSADA',
         ]),
-        summary: 'Todas as rotas de hoje foram otimizadas via Google Maps API com seleção prioritária de veículos elétricos e ciclistas para distâncias até 3.5km, mantendo 98% de pontualidade no prazo estimado.',
+        summary: 'Todas as rotas de hoje foram otimizadas via Google Maps API com alocação prioritária de caminhões Munck para cargas paletizadas e VUC urbano para acabamentos, mantendo 98% de pontualidade nos turnos agendados.',
       }
     );
   };

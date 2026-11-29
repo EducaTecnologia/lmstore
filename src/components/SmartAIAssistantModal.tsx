@@ -18,28 +18,64 @@ import {
   Trash2,
   Wand2,
   Image as ImageIcon,
-  Palette
+  Palette,
+  ExternalLink,
+  MessageSquare,
+  AlertTriangle,
+  Ruler,
+  Loader2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { formatBRL, getPixPrice } from '../utils/pricing';
+import { OptimizedImage } from './OptimizedImage';
 
 export const SmartAIAssistantModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
   isOpen,
   onClose,
 }) => {
-  const { products, addToCart, showToast, earnLoyaltyPoints } = useApp();
+  const {
+    products,
+    addToCart,
+    showToast,
+    earnLoyaltyPoints,
+    openProductDetail,
+    openUnifiedAssistant,
+  } = useApp();
 
   const [activeTab, setActiveTab] = useState<'calculator' | 'wall_color' | '3d_material'>('calculator');
 
-  // Tab 1: Calculator State
+  // Tab 1: Calculator State (Live Gemini Backend)
   const [prompt, setPrompt] = useState('');
   const [loadingCalc, setLoadingCalc] = useState(false);
+  const [calcError, setCalcError] = useState<string | null>(null);
   const [calculation, setCalculation] = useState<{
-    title: string;
-    description: string;
-    estimatedCost: string;
-    areaOrMetric: string;
-    items: string[];
-    matchingProductIds: string[];
+    query: string;
+    reply: string;
+    modelUsed?: string;
+    thinkingProcess?: string[];
+    roomEstimate?: {
+      floorAreaM2: number;
+      floorWithMarginM2: string;
+      cementBags: string;
+      mortarBags: string;
+      groutKg: string;
+      estimatedCostBRL: number;
+    };
+    paintEstimate?: {
+      surfaceAreaM2: number;
+      litersNeeded: string;
+      cansRecommended: string;
+      coats: string;
+      dryingTime: string;
+      estimatedCostBRL: number;
+    };
+    items: Array<{
+      name: string;
+      quantity: string;
+      notes: string;
+      matchedProductId?: string;
+      isPromoOption?: boolean;
+    }>;
   } | null>(null);
 
   // Tab 2: Wall Color Simulator State
@@ -71,86 +107,106 @@ export const SmartAIAssistantModal: React.FC<{ isOpen: boolean; onClose: () => v
 
   if (!isOpen) return null;
 
-  // Handlers for Tab 1 (Calculator)
-  const handleCalculate = (customQuery?: string) => {
-    setLoadingCalc(true);
-    const query = (customQuery || prompt || '').toLowerCase();
+  // Handlers for Tab 1 (Real Gemini Calculator via /api/ai/assistant-chat)
+  const handleCalculate = async (customQuery?: string) => {
+    const queryText = (customQuery ?? prompt).trim();
+    if (!queryText) {
+      showToast('Descreva o que deseja calcular (ex: piso para sala 4x5m ou concretagem de laje).', 'warning');
+      return;
+    }
 
-    setTimeout(() => {
+    if (customQuery) {
+      setPrompt(customQuery);
+    }
+
+    setLoadingCalc(true);
+    setCalcError(null);
+
+    try {
+      const res = await fetch('/api/ai/assistant-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: queryText,
+          images: [],
+          thinkingMode: false,
+          catalogSummary: products.map((p) => ({
+            id: p.id,
+            name: p.name,
+            categoryName: p.categoryName,
+            brand: p.brand,
+            unit: p.unit,
+            weightValue: p.weightValue,
+            price: p.price,
+            salePrice: p.salePrice,
+            isPromo: p.isPromo,
+          })),
+          orderContext: {},
+          history: [],
+        }),
+      });
+
+      const data = await res.json();
       setLoadingCalc(false);
 
-      if (query.includes('piso') || query.includes('porcelanato') || query.includes('revestimento')) {
-        setCalculation({
-          title: 'Orçamento de Piso & Porcelanato (Área: 40m² + 10% de Perda)',
-          description: 'Cálculo de assentamento de porcelanato com argamassa colante AC-III e rejunte fino impermeabilizado de alta resistência.',
-          estimatedCost: 'R$ 4.290,00',
-          areaOrMetric: '44 m² calculados (com margem de recorte)',
-          items: [
-            'Porcelanato Esmaltado Retificado 84x84cm Portobello (44 m²)',
-            'Argamassa Colante AC-III Branca Quartzolit (9 sacos de 20kg)',
-            'Espaçadores e Niveladores de Piso Cortag (1 pacote com 100 peças)',
-            'Rejunte Acrílico Impermeável Quartzolit (2 baldes de 1kg)'
-          ],
-          matchingProductIds: ['prod-mat-16', 'prod-mat-19', 'prod-mat-20', 'prod-mat-2'],
-        });
-      } else if (query.includes('pintura') || query.includes('tinta') || query.includes('parede')) {
-        setCalculation({
-          title: 'Orçamento de Pintura Residencial Completa (120m² de Paredes)',
-          description: 'Cálculo para 2 a 3 demãos de acabamento fosco aveludado com preparação de fundo preparador e selador acrílico.',
-          estimatedCost: 'R$ 1.150,00',
-          areaOrMetric: '120 m² de área de pintura (2 demãos)',
-          items: [
-            'Tinta Acrílica Toque de Seda Fosco Suvinil 18L (1 lata)',
-            'Massa Corrida PVA Interior Coral 25kg (1 barrica)',
-            'Rolo de Lã Microfibra Antirrespingo Atlas 23cm com Cabo (1 unidade)',
-            'Fita Crepe Automotiva e de Pintura Norton 24mm (3 rolos)'
-          ],
-          matchingProductIds: ['prod-mat-21', 'prod-mat-22', 'prod-mat-24'],
-        });
-      } else if (query.includes('eletrica') || query.includes('tomada') || query.includes('fio') || query.includes('luz')) {
-        setCalculation({
-          title: 'Kit de Instalação Elétrica (Quadro Residencial e Circuitos)',
-          description: 'Dimensionamento para 4 circuitos de iluminação e tomadas com condutores antichama normatizados pela NBR 5410.',
-          estimatedCost: 'R$ 890,00',
-          areaOrMetric: 'Apartamento / Casa até 70m²',
-          items: [
-            'Cabo Flexível 2,5mm² 750V Rolo 100m SIL (2 rolos - Azul e Vermelho)',
-            'Disjuntor Bipolar DIN 25A Curva C Steck (2 unidades)',
-            'Eletroduto Corrugado Amarelo 3/4" 25mm Rolo 50m Krona (1 rolo)',
-            'Lâmpada LED Bulbo 9W Bivolt Ourolux 6500K (10 unidades)'
-          ],
-          matchingProductIds: ['prod-mat-11', 'prod-mat-12', 'prod-mat-13', 'prod-mat-15'],
-        });
-      } else {
-        setCalculation({
-          title: 'Cálculo de Alvenaria e Concretagem (Laje / Piso de 25m² e 8cm de Espessura)',
-          description: 'Traço estrutural 1:2:3 (cimento, areia, brita) com armadura de aço CA-50 para máxima solidez e conformidade técnica ABNT NBR 6118.',
-          estimatedCost: 'R$ 2.480,00',
-          areaOrMetric: 'Volume estimado: 2.0 m³ de concreto estrutural',
-          items: [
-            'Cimento Poty Todas as Obras CP-II-F 32 Votoran 50kg (16 sacos)',
-            'Vergalhão CA-50 Nervurado 3/8" (10.0mm) Gerdau Barra 12m (12 barras)',
-            'Argamassa Assentamento e Reboco AC-II Quartzolit 20kg (10 sacos)',
-            'Impermeabilizante Vedacit Neutrol Balde 18L (1 balde de proteção)'
-          ],
-          matchingProductIds: ['prod-mat-1', 'prod-mat-3', 'prod-mat-2', 'prod-mat-5'],
-        });
+      if (!res.ok || data.error) {
+        const errMsg = data.error || 'Não foi possível concluir o cálculo técnico com Gemini.';
+        setCalcError(errMsg);
+        showToast(errMsg, 'warning');
+        return;
       }
+
+      setCalculation({
+        query: queryText,
+        reply: data.reply || 'Cálculo técnico concluído.',
+        modelUsed: data.modelUsed,
+        thinkingProcess: data.thinkingProcess,
+        roomEstimate: data.roomEstimate,
+        paintEstimate: data.paintEstimate,
+        items: Array.isArray(data.materialsList) ? data.materialsList : [],
+      });
+
       earnLoyaltyPoints(15, 'ia', 'Cálculo técnico no Assistente IA Studio');
       showToast('+15 pontos acumulados no Programa de Fidelidade LM!', 'info');
-    }, 600);
+    } catch {
+      setLoadingCalc(false);
+      const errMsg = 'Erro de conexão ao consultar o motor Gemini IA.';
+      setCalcError(errMsg);
+      showToast(errMsg, 'warning');
+    }
   };
 
   const handleAddAllToCart = () => {
     if (!calculation) return;
-    calculation.matchingProductIds.forEach((pid) => {
-      const prod = products.find((p) => p.id === pid);
-      if (prod) {
+    let addedCount = 0;
+    const addedIds = new Set<string>();
+    calculation.items.forEach((item) => {
+      if (!item.matchedProductId || addedIds.has(item.matchedProductId)) return;
+      const prod = products.find((p) => p.id === item.matchedProductId);
+      if (prod && prod.stock > 0) {
         addToCart(prod, 1);
+        addedIds.add(prod.id);
+        addedCount += 1;
       }
     });
-    showToast('Materiais da estimativa adicionados ao carrinho com sucesso!', 'success');
+    if (addedCount > 0) {
+      showToast(`${addedCount} materiais disponíveis adicionados ao carrinho!`, 'success');
+      onClose();
+    } else {
+      showToast('Nenhum produto em estoque encontrado para esta estimativa.', 'warning');
+    }
+  };
+
+  const handleSwitchToChatWithPhoto = () => {
+    const helperMode =
+      activeTab === 'wall_color'
+        ? 'paint'
+        : activeTab === '3d_material'
+        ? 'room'
+        : 'none';
+    const preset = prompt.trim() || undefined;
     onClose();
+    openUnifiedAssistant({ presetPrompt: preset, helperMode });
   };
 
   // Handlers for Tab 2 (Wall Color Recolor)
@@ -291,12 +347,23 @@ export const SmartAIAssistantModal: React.FC<{ isOpen: boolean; onClose: () => v
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-xl cursor-pointer transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSwitchToChatWithPhoto}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-[11px] font-bold transition-colors cursor-pointer"
+              title="Continuar no Assistente Flutuante com envio de fotos"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Chat c/ Fotos</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-xl cursor-pointer transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Modal Navigation Tabs */}
@@ -365,80 +432,236 @@ export const SmartAIAssistantModal: React.FC<{ isOpen: boolean; onClose: () => v
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <span className="text-stone-400 self-center font-medium">Cálculos rápidos:</span>
                 <button
-                  onClick={() => handleCalculate('concreto')}
+                  type="button"
+                  onClick={() => handleCalculate('Calcule cimento e vergalhão para laje de 25m² com 8cm de espessura')}
                   className="px-2.5 py-1 bg-stone-100 hover:bg-amber-50 text-stone-700 hover:text-amber-900 rounded-full cursor-pointer font-medium"
                 >
-                  🧱 Concretagem & Lajes
+                  Concretagem & Lajes
                 </button>
                 <button
-                  onClick={() => handleCalculate('porcelanato')}
+                  type="button"
+                  onClick={() => handleCalculate('Calcule piso porcelanato, argamassa AC-III e rejunte para sala de 40m²')}
                   className="px-2.5 py-1 bg-stone-100 hover:bg-amber-50 text-stone-700 hover:text-amber-900 rounded-full cursor-pointer font-medium"
                 >
-                  ✨ Porcelanato & Argamassa
+                  Porcelanato & Argamassa
                 </button>
                 <button
-                  onClick={() => handleCalculate('pintura')}
+                  type="button"
+                  onClick={() => handleCalculate('Calcule quantidade de tinta acrílica Suvinil e selante para 120m² de parede')}
                   className="px-2.5 py-1 bg-stone-100 hover:bg-amber-50 text-stone-700 hover:text-amber-900 rounded-full cursor-pointer font-medium"
                 >
-                  🎨 Pintura & Suvinil
+                  Pintura & Suvinil
                 </button>
                 <button
-                  onClick={() => handleCalculate('eletrica')}
+                  type="button"
+                  onClick={() => handleCalculate('Monte kit de cabos flexíveis SIL e disjuntores para instalação elétrica residencial de 70m²')}
                   className="px-2.5 py-1 bg-stone-100 hover:bg-amber-50 text-stone-700 hover:text-amber-900 rounded-full cursor-pointer font-medium"
                 >
-                  ⚡ Fiação SIL & Disjuntores
+                  Fiação SIL & Disjuntores
                 </button>
               </div>
             </div>
 
-            {/* Calculation Result Card */}
-            {calculation && (
-              <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3 text-xs animate-in fade-in">
-                <div className="flex items-start justify-between">
+            {loadingCalc && (
+              <div className="p-6 rounded-2xl bg-stone-50 border border-stone-200 flex flex-col items-center justify-center text-center space-y-2">
+                <Loader2 className="w-6 h-6 text-amber-600 animate-spin" />
+                <p className="text-xs font-bold text-slate-900">
+                  Consultando Gemini IA e cruzando estoque real da LM Store...
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Calculando quantidades comerciais com margem de perda e preços atualizados no Pix.
+                </p>
+              </div>
+            )}
+
+            {calcError && !loadingCalc && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-[10px] uppercase font-black text-amber-600 tracking-wider flex items-center gap-1">
+                    <p className="font-bold">Não foi possível consultar a IA agora</p>
+                    <p className="text-[11px] text-amber-900 mt-0.5">{calcError}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSwitchToChatWithPhoto}
+                  className="px-3 py-1.5 bg-slate-900 text-amber-400 rounded-lg font-bold text-[11px] shrink-0 cursor-pointer"
+                >
+                  Abrir Chat IA
+                </button>
+              </div>
+            )}
+
+            {/* Calculation Result Card */}
+            {calculation && !loadingCalc && (
+              <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3 text-xs animate-in fade-in">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] uppercase font-black text-amber-700 tracking-wider flex items-center gap-1">
                       <HardHat className="w-3.5 h-3.5" />
-                      Dimensionamento Técnico da Obra
+                      Dimensionamento Técnico Gemini · LM Store
                     </span>
-                    <h4 className="font-display font-bold text-sm sm:text-base text-stone-900 mt-0.5">
-                      {calculation.title}
+                    <h4 className="font-display font-bold text-sm text-stone-900 mt-0.5">
+                      {calculation.query}
                     </h4>
                   </div>
-                  <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md shrink-0">
-                    {calculation.areaOrMetric}
-                  </span>
+                  {calculation.modelUsed && (
+                    <span className="text-[10px] font-mono text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md shrink-0">
+                      {calculation.modelUsed}
+                    </span>
+                  )}
                 </div>
 
-                <p className="text-stone-600 leading-relaxed">
-                  {calculation.description}
+                <p className="text-stone-700 leading-relaxed whitespace-pre-line">
+                  {calculation.reply}
                 </p>
 
-                <div className="bg-white p-3 rounded-xl border border-stone-200">
-                  <p className="font-bold text-stone-900 mb-2 flex items-center justify-between">
-                    <span>Lista de Materiais Recomendada:</span>
-                    <span className="text-xs text-amber-600 font-black">Total Estimado: {calculation.estimatedCost}</span>
-                  </p>
-                  <ul className="space-y-1.5 text-stone-700">
-                    {calculation.items.map((item, idx) => (
-                      <li key={idx} className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                {calculation.roomEstimate && (
+                  <div className="p-3 rounded-xl bg-slate-900 text-white grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Piso (+10% perda)</span>
+                      <strong>{calculation.roomEstimate.floorWithMarginM2}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Cimento (50kg)</span>
+                      <strong>{calculation.roomEstimate.cementBags}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Argamassa (20kg)</span>
+                      <strong>{calculation.roomEstimate.mortarBags}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Custo Estimado</span>
+                      <strong className="text-amber-400 font-mono-numbers">
+                        {formatBRL(Number(calculation.roomEstimate.estimatedCostBRL || 0))}
+                      </strong>
+                    </div>
+                  </div>
+                )}
 
-                <div className="pt-3 border-t border-stone-200 flex items-center justify-between gap-3">
-                  <span className="text-[11px] text-stone-500 font-medium">
-                    Itens disponíveis com pronta entrega no canteiro de obras.
-                  </span>
+                {calculation.paintEstimate && (
+                  <div className="p-3 rounded-xl bg-slate-900 text-white grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Área de Pintura</span>
+                      <strong>{calculation.paintEstimate.surfaceAreaM2} m²</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Tinta Necessária</span>
+                      <strong>{calculation.paintEstimate.litersNeeded}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Demãos</span>
+                      <strong>{calculation.paintEstimate.coats}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Custo Estimado</span>
+                      <strong className="text-amber-400 font-mono-numbers">
+                        {formatBRL(Number(calculation.paintEstimate.estimatedCostBRL || 0))}
+                      </strong>
+                    </div>
+                  </div>
+                )}
+
+                {calculation.items.length > 0 && (
+                  <div className="bg-white p-3 rounded-xl border border-stone-200 space-y-2">
+                    <p className="font-bold text-stone-900 flex items-center justify-between">
+                      <span>Materiais Recomendados do Catálogo ({calculation.items.length}):</span>
+                    </p>
+                    <div className="space-y-2">
+                      {calculation.items.map((item, idx) => {
+                        const matched = item.matchedProductId
+                          ? products.find((p) => p.id === item.matchedProductId)
+                          : undefined;
+                        const unitPrice = matched ? (matched.salePrice ?? matched.price) : null;
+                        const outOfStock = matched ? matched.stock <= 0 : false;
+
+                        return (
+                          <div
+                            key={idx}
+                            className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {matched && (
+                                <OptimizedImage
+                                  src={matched.image}
+                                  alt={matched.name}
+                                  width={80}
+                                  height={80}
+                                  quality={70}
+                                  className="w-10 h-10 rounded-lg border border-slate-200 shrink-0"
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-bold text-stone-900 truncate">
+                                  {item.name}
+                                </p>
+                                <p className="text-[11px] text-stone-500">
+                                  Qtd: <strong className="text-stone-800">{item.quantity}</strong> · {item.notes}
+                                </p>
+                              </div>
+                            </div>
+
+                            {matched && unitPrice !== null && (
+                              <div className="flex items-center gap-2 shrink-0">
+                                <div className="text-right">
+                                  <span className="font-mono-numbers font-bold text-slate-900 block">
+                                    {formatBRL(unitPrice)}
+                                  </span>
+                                  <span className="font-mono-numbers font-bold text-emerald-700 text-[10px] block">
+                                    {formatBRL(getPixPrice(unitPrice))} Pix
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onClose();
+                                    openProductDetail(matched);
+                                  }}
+                                  className="p-1.5 rounded-lg bg-white border border-slate-200 hover:border-amber-500 text-slate-700 cursor-pointer"
+                                  title="Ver detalhes do produto"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </button>
+                                {!outOfStock && (
+                                  <button
+                                    type="button"
+                                    onClick={() => addToCart(matched, 1)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer"
+                                  >
+                                    + Carrinho
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
                   <button
-                    onClick={handleAddAllToCart}
-                    className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl font-black flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-sm"
+                    type="button"
+                    onClick={handleSwitchToChatWithPhoto}
+                    className="text-[11px] font-bold text-slate-700 hover:text-slate-950 underline flex items-center gap-1 cursor-pointer"
                   >
-                    <ShoppingCart className="w-4 h-4 text-stone-950" />
-                    <span>Adicionar Materiais ao Carrinho</span>
+                    <Ruler className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Continuar com fotos/medidas no Chat IA</span>
                   </button>
+                  {calculation.items.some((i) => {
+                    const p = i.matchedProductId ? products.find((pr) => pr.id === i.matchedProductId) : null;
+                    return p && p.stock > 0;
+                  }) && (
+                    <button
+                      onClick={handleAddAllToCart}
+                      className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl font-black flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-sm"
+                    >
+                      <ShoppingCart className="w-4 h-4 text-stone-950" />
+                      <span>Adicionar Materiais ao Carrinho</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}

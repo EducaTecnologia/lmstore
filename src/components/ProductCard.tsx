@@ -4,6 +4,7 @@ import { Product } from '../types';
 import { useApp } from '../context/AppContext';
 import { OptimizedImage } from './OptimizedImage';
 import { StockAlertModal } from './StockAlertModal';
+import { formatBRL, getDynamicInstallments, getPixPrice } from '../utils/pricing';
 
 export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   const {
@@ -31,7 +32,8 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
     ? Math.round(((product.price - product.salePrice!) / product.price) * 100)
     : 0;
 
-  const installmentValue = (currentPrice / 10).toFixed(2).replace('.', ',');
+  const pixPrice = getPixPrice(currentPrice);
+  const { maxInterestFree, bestInstallmentValue } = getDynamicInstallments(currentPrice);
 
   const getUnitDisplay = (unit: string) => {
     switch (unit) {
@@ -139,7 +141,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
 
               <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5">
                 <span className="text-base sm:text-lg font-extrabold text-slate-950 font-mono-numbers tracking-tight leading-none">
-                  R$ {currentPrice.toFixed(2).replace('.', ',')}
+                  R$ {formatBRL(currentPrice)}
                 </span>
                 <span className="text-[10px] text-slate-500 font-normal">
                   /{getUnitDisplay(product.unit)}
@@ -151,8 +153,18 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
                 )}
               </div>
 
+              <p className="text-[10px] sm:text-[11px] font-bold text-emerald-700 mt-1 leading-tight font-mono-numbers">
+                R$ {formatBRL(pixPrice)} <span className="font-semibold">no Pix (5% OFF)</span>
+              </p>
+
               <p className="text-[10px] sm:text-[11px] text-slate-600 mt-0.5 leading-tight">
-                em <span className="font-semibold text-slate-800">10x R$ {installmentValue}</span> sem juros
+                {maxInterestFree > 1 ? (
+                  <>
+                    ou <span className="font-semibold text-slate-800">{maxInterestFree}x de R$ {formatBRL(bestInstallmentValue)}</span> sem juros
+                  </>
+                ) : (
+                  <span>no cartão em 1x sem juros</span>
+                )}
               </p>
 
               {isOutOfStock ? (
