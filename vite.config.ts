@@ -26,6 +26,9 @@ function resolveBuildOrigin(): string {
   const renderUrl = process.env.RENDER_EXTERNAL_URL?.trim();
   if (renderUrl) return renderUrl.replace(/\/+$/, '');
 
+  const appUrl = process.env.APP_URL?.trim();
+  if (appUrl && !appUrl.includes('ais-dev-')) return appUrl.replace(/\/+$/, '');
+
   return '';
 }
 
@@ -50,7 +53,7 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss(), injectOgOriginPlugin()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

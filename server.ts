@@ -545,7 +545,19 @@ ${catalogText}`;
     }
   });
 
-  // Ensure public static assets (including /og-image.jpg) are always served with crawler-friendly headers
+  // Ensure public static assets (robots.txt and /og-image.jpg) are always served with crawler-friendly headers
+  app.get('/robots.txt', (req, res, next) => {
+    const distRobots = path.resolve(__dirname, 'dist', 'robots.txt');
+    const publicRobots = path.resolve(__dirname, 'public', 'robots.txt');
+    const filePath = fs.existsSync(distRobots) ? distRobots : publicRobots;
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.sendFile(filePath);
+    }
+    return next();
+  });
+
   app.get('/og-image.jpg', (req, res, next) => {
     const distOg = path.resolve(__dirname, 'dist', 'og-image.jpg');
     const publicOg = path.resolve(__dirname, 'public', 'og-image.jpg');
