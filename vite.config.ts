@@ -42,13 +42,13 @@ function injectOgOriginPlugin(): Plugin {
       return html
         .replace(/<!--\s*canonical-tag\s*-->|<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${origin}/" />`)
         .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${origin}/" />`)
-        .replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${origin}/assets/aistudio/reformas_d4cd7de7.webp" />`)
-        .replace(/<meta\s+property="og:image:secure_url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image:secure_url" content="${origin}/assets/aistudio/reformas_d4cd7de7.webp" />`)
-        .replace(/<meta\s+itemprop="image"\s+content="[^"]*"\s*\/?>/, `<meta itemprop="image" content="${origin}/assets/aistudio/reformas_d4cd7de7.webp" />`)
+        .replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${origin}/assets/aistudio/img_og.jpg" />`)
+        .replace(/<meta\s+property="og:image:secure_url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image:secure_url" content="${origin}/assets/aistudio/img_og.jpg" />`)
+        .replace(/<meta\s+itemprop="image"\s+content="[^"]*"\s*\/?>/, `<meta itemprop="image" content="${origin}/assets/aistudio/img_og.jpg" />`)
         .replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:url" content="${origin}/" />`)
-        .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${origin}/assets/aistudio/reformas_d4cd7de7.webp" />`)
+        .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${origin}/assets/aistudio/img_og.jpg" />`)
         .replace(/"url":\s*"\/"/, `"url": "${origin}/"`)
-        .replace(/"image":\s*"\/assets\/aistudio\/reformas_d4cd7de7\.webp"/, `"image": "${origin}/assets/aistudio/reformas_d4cd7de7.webp"`);
+        .replace(/"image":\s*"\/assets\/aistudio\/img_og\.jpg"/, `"image": "${origin}/assets/aistudio/img_og.jpg"`);
     },
   };
 }

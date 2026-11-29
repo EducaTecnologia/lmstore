@@ -28,7 +28,7 @@
       ]
     },
     {
-      "source": "/assets/aistudio/reformas_d4cd7de7.webp",
+      "source": "/assets/aistudio/img_og.jpg",
       "headers": [
         {
           "key": "Cache-Control",
@@ -36,7 +36,7 @@
         },
         {
           "key": "Content-Type",
-          "value": "image/webp"
+          "value": "image/jpeg"
         },
         {
           "key": "Access-Control-Allow-Origin",
