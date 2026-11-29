@@ -1,8 +1,23 @@
 {
   "version": 2,
+  "headers": [
+    {
+      "source": "/og-image.jpg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "image/jpeg"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!og-image\\.jpg|favicon\\.svg|manifest\\.json|assets/|api/).*)",
       "destination": "/index.html"
     }
   ]

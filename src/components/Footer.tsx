@@ -7,13 +7,17 @@ import {
   HardHat,
   FileCheck2,
   PhoneCall,
-  Clock
+  Clock,
+  Share2,
+  Copy,
+  Check
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { LMStoreLogo } from './LMStoreLogo';
 
 export const Footer: React.FC = () => {
-  const { openInstitutional, setActiveView, t, setSelectedCategorySlug } = useApp();
+  const { openInstitutional, setActiveView, t, setSelectedCategorySlug, showToast } = useApp();
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const [col1Open, setCol1Open] = useState(false);
   const [col2Open, setCol2Open] = useState(false);
@@ -259,6 +263,54 @@ export const Footer: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="font-bold text-amber-500">E-mail:</span>
                 <span className="hover:text-white transition-colors cursor-pointer">contato@lmstore.com.br</span>
+              </div>
+            </div>
+
+            {/* Platform Social Share Actions */}
+            <div className="mt-5 pt-4 border-t border-stone-800/80">
+              <p className="text-white font-semibold mb-2 flex items-center gap-1.5">
+                <Share2 className="w-3.5 h-3.5 text-amber-500" />
+                <span>Compartilhar Plataforma</span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
+                    `Confira a LM Store — A solução completa para sua obra! Cimentos, aço, pisos, tintas e ferramentas com 5% OFF no Pix e entrega no canteiro: ${typeof window !== 'undefined' ? window.location.origin : 'https://ais-pre-u4qdjfabl5xtoayybosc5e-2433658833.us-east1.run.app'}/`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 font-semibold text-[11px] transition-colors"
+                >
+                  WhatsApp
+                </a>
+                <a
+                  href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+                    `${typeof window !== 'undefined' ? window.location.origin : 'https://ais-pre-u4qdjfabl5xtoayybosc5e-2433658833.us-east1.run.app'}/`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/30 text-sky-300 font-semibold text-[11px] transition-colors"
+                >
+                  Facebook
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const shareUrl = `${window.location.origin}/`;
+                    try {
+                      await navigator.clipboard.writeText(shareUrl);
+                      setLinkCopied(true);
+                      showToast('Link da LM Store copiado para compartilhar!', 'success');
+                      setTimeout(() => setLinkCopied(false), 2500);
+                    } catch {
+                      showToast('Não foi possível copiar o link.', 'warning');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 font-semibold text-[11px] transition-colors cursor-pointer"
+                >
+                  {linkCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-amber-400" />}
+                  <span>{linkCopied ? 'Copiado!' : 'Copiar Link'}</span>
+                </button>
               </div>
             </div>
           </div>

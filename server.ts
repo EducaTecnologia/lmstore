@@ -5,8 +5,79 @@ import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { CONSTRUCTION_PRODUCTS } from './src/data/constructionProducts.ts';
 
 dotenv.config();
+
+const DEFAULT_PUBLIC_ORIGIN = 'https://ais-pre-u4qdjfabl5xtoayybosc5e-2433658833.us-east1.run.app';
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function resolveRequestOrigin(req: express.Request): string {
+  const forwardedHost = (req.get('x-forwarded-host') || '').split(',')[0].trim();
+  const host = forwardedHost || (req.get('host') || '').trim();
+  const forwardedProto = (req.get('x-forwarded-proto') || '').split(',')[0].trim();
+  const proto = forwardedProto || req.protocol || 'https';
+
+  if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+    return `${proto === 'http' ? 'https' : proto}://${host}`;
+  }
+  if (process.env.APP_URL) {
+    return process.env.APP_URL.replace(/\/+$/, '');
+  }
+  if (host) {
+    return `${proto}://${host}`;
+  }
+  return DEFAULT_PUBLIC_ORIGIN;
+}
+
+function injectDynamicOgMeta(html: string, req: express.Request): string {
+  const origin = resolveRequestOrigin(req);
+  let output = html.split(DEFAULT_PUBLIC_ORIGIN).join(origin);
+
+  const productSlug = typeof req.query?.produto === 'string' ? req.query.produto.trim() : '';
+  if (!productSlug) {
+    return output;
+  }
+
+  const product = CONSTRUCTION_PRODUCTS.find((p) => p.slug === productSlug || p.id === productSlug);
+  if (!product) {
+    return output;
+  }
+
+  const effectivePrice = product.salePrice ?? product.price;
+  const pixPrice = effectivePrice * 0.95;
+  const formattedPix = pixPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const productUrl = `${origin}/?produto=${encodeURIComponent(product.slug)}`;
+  const productTitle = `${product.name} | LM Store`;
+  const rawDesc = `${product.brand ? `${product.brand} · ` : ''}${formattedPix} no Pix (5% OFF). ${product.description}`;
+  const productDesc = rawDesc.length > 158 ? `${rawDesc.slice(0, 155).trim()}...` : rawDesc;
+
+  const safeTitle = escapeHtmlAttr(productTitle);
+  const safeDesc = escapeHtmlAttr(productDesc);
+  const safeUrl = escapeHtmlAttr(productUrl);
+
+  output = output
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${safeTitle}</title>`)
+    .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, `<meta name="description" content="${safeDesc}" />`)
+    .replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${safeUrl}" />`)
+    .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${safeUrl}" />`)
+    .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${safeTitle}" />`)
+    .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${safeDesc}" />`)
+    .replace(/<meta\s+itemprop="name"\s+content="[^"]*"\s*\/?>/, `<meta itemprop="name" content="${safeTitle}" />`)
+    .replace(/<meta\s+itemprop="description"\s+content="[^"]*"\s*\/?>/, `<meta itemprop="description" content="${safeDesc}" />`)
+    .replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:url" content="${safeUrl}" />`)
+    .replace(/<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${safeTitle}" />`)
+    .replace(/<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${safeDesc}" />`);
+
+  return output;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -419,6 +490,19 @@ ${catalogText}`;
     }
   });
 
+  // Ensure public static assets (including /og-image.jpg) are always served with crawler-friendly headers
+  app.get('/og-image.jpg', (req, res, next) => {
+    const distOg = path.resolve(__dirname, 'dist', 'og-image.jpg');
+    const publicOg = path.resolve(__dirname, 'public', 'og-image.jpg');
+    const filePath = fs.existsSync(distOg) ? distOg : publicOg;
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400, must-revalidate');
+      return res.sendFile(filePath);
+    }
+    return next();
+  });
+
   // Mount Vite middleware in development mode
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
@@ -432,8 +516,9 @@ ${catalogText}`;
       try {
         const indexPath = path.resolve(__dirname, 'index.html');
         const rawHtml = fs.readFileSync(indexPath, 'utf-8');
-        const template = await vite.transformIndexHtml(url, rawHtml);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
+        const transformed = await vite.transformIndexHtml(url, rawHtml);
+        const finalHtml = injectDynamicOgMeta(transformed, req);
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(finalHtml);
       } catch (e) {
         vite.ssrFixStacktrace(e as Error);
         next(e);
@@ -441,8 +526,12 @@ ${catalogText}`;
     });
   } else {
     app.use(express.static(path.resolve(__dirname, 'dist')));
+    app.use(express.static(path.resolve(__dirname, 'public')));
     app.get('*', (req, res) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+      const distIndex = path.resolve(__dirname, 'dist', 'index.html');
+      const rawHtml = fs.readFileSync(distIndex, 'utf-8');
+      const finalHtml = injectDynamicOgMeta(rawHtml, req);
+      res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(finalHtml);
     });
   }
 
