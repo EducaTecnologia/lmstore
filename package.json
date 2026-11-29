@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
+    "postbuild": "mkdir -p dist/assets/aistudio && cp -f public/assets/aistudio/reformas_d4cd7de7.webp dist/assets/aistudio/reformas_d4cd7de7.webp",
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

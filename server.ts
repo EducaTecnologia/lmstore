@@ -89,12 +89,18 @@ function resolveRequestOrigin(req: express.Request): string {
 async function injectDynamicOgMeta(html: string, req: express.Request): Promise<string> {
   const origin = resolveRequestOrigin(req);
   const baseUrl = escapeHtmlAttr(`${origin}/`);
+  const ogImageUrl = escapeHtmlAttr(`${origin}/assets/aistudio/reformas_d4cd7de7.webp`);
 
   let output = html
     .replace(/<!--\s*canonical-tag\s*-->|<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${baseUrl}" />`)
     .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${baseUrl}" />`)
+    .replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${ogImageUrl}" />`)
+    .replace(/<meta\s+property="og:image:secure_url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:image:secure_url" content="${ogImageUrl}" />`)
+    .replace(/<meta\s+itemprop="image"\s+content="[^"]*"\s*\/?>/, `<meta itemprop="image" content="${ogImageUrl}" />`)
     .replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:url" content="${baseUrl}" />`)
-    .replace(/"url":\s*"[^"]*"/, `"url": "${origin}/"`);
+    .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${ogImageUrl}" />`)
+    .replace(/"url":\s*"[^"]*"/, `"url": "${origin}/"`)
+    .replace(/"image":\s*"[^"]*"/, `"image": "${origin}/assets/aistudio/reformas_d4cd7de7.webp"`);
 
   const productSlug = typeof req.query?.produto === 'string' ? req.query.produto.trim() : '';
   if (!productSlug) {
@@ -553,6 +559,19 @@ ${catalogText}`;
     if (fs.existsSync(filePath)) {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.sendFile(filePath);
+    }
+    return next();
+  });
+
+  app.get('/assets/aistudio/reformas_d4cd7de7.webp', (req, res, next) => {
+    const distAsset = path.resolve(__dirname, 'dist', 'assets', 'aistudio', 'reformas_d4cd7de7.webp');
+    const publicAsset = path.resolve(__dirname, 'public', 'assets', 'aistudio', 'reformas_d4cd7de7.webp');
+    const filePath = fs.existsSync(distAsset) ? distAsset : publicAsset;
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'image/webp');
+      res.setHeader('Cache-Control', 'public, max-age=86400, must-revalidate');
+      res.setHeader('Access-Control-Allow-Origin', '*');
       return res.sendFile(filePath);
     }
     return next();

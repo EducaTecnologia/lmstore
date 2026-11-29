@@ -1,26 +1,36 @@
 User-agent: *
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp
+Allow: /og-image.jpg
 
 User-agent: WhatsApp
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp
 
 User-agent: facebookexternalhit
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp
 
 User-agent: Facebot
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp
 
 User-agent: Twitterbot
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp
 
 User-agent: LinkedInBot
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp
 
 User-agent: TelegramBot
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp
 
 User-agent: Discordbot
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp
 
 User-agent: Googlebot
 Allow: /
+Allow: /assets/aistudio/reformas_d4cd7de7.webp

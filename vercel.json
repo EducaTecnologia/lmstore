@@ -28,6 +28,23 @@
       ]
     },
     {
+      "source": "/assets/aistudio/reformas_d4cd7de7.webp",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "image/webp"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    },
+    {
       "source": "/og-image.jpg",
       "headers": [
         {
