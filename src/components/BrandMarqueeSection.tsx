@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext';
 import { ShieldCheck, ChevronRight } from 'lucide-react';
 
 export const BrandMarqueeSection: React.FC = () => {
-  const { setSearchQuery, setActiveView, setSelectedCategorySlug, showToast } = useApp();
+  const { openCompanyStore, showToast } = useApp();
   const sectionRef = useRef<HTMLElement | null>(null);
   const [hasEnteredViewport, setHasEnteredViewport] = useState(false);
   const [isInView, setIsInView] = useState(false);
@@ -35,10 +35,8 @@ export const BrandMarqueeSection: React.FC = () => {
   }, []);
 
   const handleBrandClick = (brand: BrandItem) => {
-    setSearchQuery(brand.name);
-    setSelectedCategorySlug(null);
-    setActiveView('category');
-    showToast(`Exibindo catálogo oficial ${brand.name}`);
+    openCompanyStore(brand.name);
+    showToast(`Loja oficial ${brand.name} aberta com produtos por categoria`);
   };
 
   const topRowList = [...TOP_ROW_BRANDS, ...TOP_ROW_BRANDS];
@@ -53,27 +51,23 @@ export const BrandMarqueeSection: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
         <div>
           <h2 className="font-display font-bold text-base sm:text-lg text-slate-900 tracking-tight">
-            Lojas Oficiais & Marcas Homologadas
+            Lojas Oficiais & Empresas Parceiras
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Compre direto dos maiores fabricantes do Brasil com nota fiscal e garantia ABNT
+            Clique em uma empresa para ver seus produtos por categoria ou operar o PDV da loja
           </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <ShieldCheck className="w-4 h-4 text-amber-600" />
-            +24 Fabricantes Oficiais
+            {TOP_ROW_BRANDS.length + BOTTOM_ROW_BRANDS.length} Empresas Oficiais
           </span>
           <button
-            onClick={() => {
-              setSearchQuery('');
-              setSelectedCategorySlug(null);
-              setActiveView('category');
-            }}
+            onClick={() => openCompanyStore('votoran')}
             className="text-xs font-semibold text-amber-700 hover:text-amber-900 flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
           >
-            <span>Ver catálogo</span>
+            <span>Explorar lojas</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>

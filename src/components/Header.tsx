@@ -17,15 +17,19 @@ import {
   ArrowUpRight,
   Calculator,
   Heart,
-  ListChecks
+  ListChecks,
+  Building2,
+  MonitorSmartphone
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { LMStoreLogo } from './LMStoreLogo';
 import { FreightLogisticsModal } from './FreightLogisticsModal';
 import { OptimizedImage } from './OptimizedImage';
+import { BrandLogoSVG } from './BrandLogos';
 import { TOP_ROW_BRANDS, BOTTOM_ROW_BRANDS } from '../data/brandsData';
 import { formatBRL, getPixPrice } from '../utils/pricing';
 import { searchProducts, getHighlightParts } from '../utils/search';
+import { resolveCompanyFromProduct, resolveCompanyBySlugOrName } from '../utils/companyDirectory';
 
 const RECENT_SEARCHES_KEY = 'lmstore_recent_searches';
 
@@ -40,6 +44,8 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
     setSearchQuery,
     setActiveView,
     setSelectedCategorySlug,
+    openCompanyStore,
+    openCompanyPOS,
     openProductDetail,
     addToCart,
     openUnifiedAssistant,
@@ -276,9 +282,24 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                               )}
                             </p>
                             <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5">
-                              <span className="font-bold text-slate-700">
-                                {product.brand || product.producer}
-                              </span>
+                              {(() => {
+                                const prodCompany = resolveCompanyFromProduct(product);
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setShowSearchSuggestions(false);
+                                      openCompanyStore(prodCompany.slug);
+                                    }}
+                                    className="inline-flex items-center gap-1 font-bold text-slate-800 hover:text-amber-800 hover:underline cursor-pointer"
+                                    title={`Ir para loja oficial ${prodCompany.name}`}
+                                  >
+                                    <BrandLogoSVG type={prodCompany.svgIcon} className="h-3 w-auto max-w-[36px]" />
+                                    <span>{prodCompany.name}</span>
+                                  </button>
+                                );
+                              })()}
                               <span>·</span>
                               <span className="truncate">{product.categoryName}</span>
                               {isOutOfStock && (
@@ -360,16 +381,24 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                   <span className="text-[10px] font-bold text-slate-400 uppercase mr-1">
                     Atalhos:
                   </span>
-                  {matchingBrands.map((brand) => (
-                    <button
-                      key={brand.id}
-                      onClick={() => executeSearch(brand.name, null)}
-                      className="px-2 py-1 rounded-md bg-white border border-slate-200 hover:border-amber-500 text-slate-800 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>Marca: {brand.name}</span>
-                      <ArrowUpRight className="w-3 h-3 text-amber-600" />
-                    </button>
-                  ))}
+                  {matchingBrands.map((brand) => {
+                    const companyMatch = resolveCompanyBySlugOrName(brand.name);
+                    return (
+                      <button
+                        key={brand.id}
+                        type="button"
+                        onClick={() => {
+                          setShowSearchSuggestions(false);
+                          openCompanyStore(companyMatch.slug);
+                        }}
+                        className="px-2 py-1 rounded-md bg-white border border-slate-200 hover:border-amber-500 text-slate-800 font-semibold text-[11px] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <BrandLogoSVG type={companyMatch.svgIcon} className="h-3.5 w-auto max-w-[44px]" />
+                        <span>Loja {companyMatch.name}</span>
+                        <ArrowUpRight className="w-3 h-3 text-amber-600" />
+                      </button>
+                    );
+                  })}
                   {matchingCategories.map((cat) => (
                     <button
                       key={cat.id}
@@ -872,9 +901,9 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
             {renderSearchDropdown()}
           </div>
 
-          {/* SUBHEADER: MERCADO LIVRE-INSPIRED DEPARTMENT NAVIGATION BAR (DESKTOP) */}
+          {/* SUBHEADER: DEPARTMENT & COMPANY STORE NAVIGATION BAR (DESKTOP) */}
           <nav className="mt-2 pt-2 border-t border-slate-100 hidden md:flex items-center justify-between text-xs text-slate-600">
-            <div className="flex items-center gap-4 lg:gap-5 overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex items-center gap-4 lg:gap-4 overflow-x-auto no-scrollbar py-0.5">
               <button
                 onClick={() => {
                   setSearchQuery('');
@@ -888,6 +917,15 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                 Início
               </button>
               <button
+                onClick={() => openCompanyStore('votoran')}
+                className={`whitespace-nowrap font-semibold transition-colors hover:text-amber-700 flex items-center gap-1 cursor-pointer ${
+                  activeView === 'company_store' ? 'text-amber-700 font-bold' : ''
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5 text-amber-600" />
+                <span>Empresas & Lojas</span>
+              </button>
+              <button
                 onClick={() => {
                   setSearchQuery('');
                   setSelectedCategorySlug(null);
@@ -897,7 +935,7 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                   activeView === 'category' && !selectedCategorySlug && !searchQuery ? 'text-amber-700 font-bold' : ''
                 }`}
               >
-                Catálogo Completo
+                Catálogo
               </button>
               <button
                 onClick={() => {
@@ -909,7 +947,7 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                   selectedCategorySlug === 'estrutura-alvenaria' ? 'text-amber-700 font-bold' : ''
                 }`}
               >
-                Estrutura & Alvenaria
+                Estrutura
               </button>
               <button
                 onClick={() => {
@@ -945,7 +983,7 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                   selectedCategorySlug === 'acabamento-pisos-revestimentos' ? 'text-amber-700 font-bold' : ''
                 }`}
               >
-                Pisos & Porcelanatos
+                Pisos
               </button>
               <button
                 onClick={() => {
@@ -969,11 +1007,11 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                   selectedCategorySlug === 'ferramentas-equipamentos-epis' ? 'text-amber-700 font-bold' : ''
                 }`}
               >
-                Ferramentas & EPIs
+                Ferramentas
               </button>
             </div>
 
-            <div className="flex items-center gap-2.5 text-slate-600 shrink-0 ml-3">
+            <div className="flex items-center gap-2 text-slate-600 shrink-0 ml-3">
               <button
                 onClick={() => setActiveView('shopping_lists')}
                 className={`hover:text-amber-800 flex items-center gap-1 cursor-pointer font-semibold whitespace-nowrap transition-colors ${
@@ -982,21 +1020,30 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = () => {
                 title="Minhas Listas de Materiais da Obra"
               >
                 <ListChecks className="w-3.5 h-3.5 text-amber-600" />
-                <span>Listas de Obra</span>
+                <span className="hidden xl:inline">Listas de Obra</span>
               </button>
 
               <button
                 onClick={() => setShowFreightModal(true)}
-                className="hover:text-amber-800 flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700 bg-slate-100 hover:bg-amber-50 px-2.5 py-1 rounded-md border border-slate-200 transition-colors whitespace-nowrap"
+                className="hover:text-amber-800 flex items-center gap-1 cursor-pointer font-semibold text-slate-700 bg-slate-100 hover:bg-amber-50 px-2 py-1 rounded-md border border-slate-200 transition-colors whitespace-nowrap"
                 title="Simular Frete, Frota Munck e Regras de Entrega"
               >
                 <Truck className="w-3.5 h-3.5 text-amber-600" />
-                <span>Frete & Munck</span>
+                <span>Frete</span>
+              </button>
+
+              <button
+                onClick={() => openCompanyPOS(null)}
+                className="flex items-center gap-1.5 cursor-pointer font-bold text-amber-400 bg-slate-950 hover:bg-slate-800 px-2.5 py-1 rounded-md transition-colors whitespace-nowrap"
+                title="Abrir Frente de Caixa (PDV Loja Física) para Operação Presencial"
+              >
+                <MonitorSmartphone className="w-3.5 h-3.5" />
+                <span>PDV Loja Física</span>
               </button>
 
               <button
                 onClick={() => openInstitutional('fale-conosco')}
-                className="hover:text-amber-700 flex items-center gap-1 cursor-pointer font-medium whitespace-nowrap"
+                className="hover:text-amber-700 hidden lg:flex items-center gap-1 cursor-pointer font-medium whitespace-nowrap"
               >
                 <PhoneCall className="w-3.5 h-3.5 text-amber-600" />
                 <span>Televendas</span>

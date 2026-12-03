@@ -294,11 +294,78 @@ export const BrandLogoSVG: React.FC<{ type: string; className?: string }> = ({ t
         </svg>
       );
 
+    case 'csn':
+      return (
+        <svg viewBox="0 0 160 40" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="6" width="32" height="28" rx="4" fill="#0F172A" />
+          <path d="M12 24L20 12L28 24H12Z" fill="#F59E0B" />
+          <text x="42" y="22" fontFamily="'Arial Black', sans-serif" fontWeight="900" fontSize="18" fill="#0F172A" letterSpacing="1">
+            CSN
+          </text>
+          <text x="42" y="32" fontFamily="'Plus Jakarta Sans', sans-serif" fontWeight="700" fontSize="9" fill="#64748B" letterSpacing="0.8">
+            CIMENTOS
+          </text>
+        </svg>
+      );
+
+    case 'cortag':
+      return (
+        <svg viewBox="0 0 160 40" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="8" width="26" height="24" rx="4" fill="#D9232A" />
+          <path d="M10 26L24 12" stroke="#FFFFFF" strokeWidth="3.5" strokeLinecap="round" />
+          <circle cx="22" cy="24" r="3" fill="#FBBF24" />
+          <text x="36" y="27" fontFamily="'Arial Black', sans-serif" fontWeight="900" fontSize="20" fill="#D9232A" letterSpacing="0.5">
+            CORTAG
+          </text>
+        </svg>
+      );
+
+    case 'ourolux':
+      return (
+        <svg viewBox="0 0 160 40" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="18" cy="20" r="13" fill="#003DA5" />
+          <circle cx="18" cy="18" r="5" fill="#FACC15" />
+          <path d="M14 25H22" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" />
+          <text x="36" y="27" fontFamily="'Plus Jakarta Sans', sans-serif" fontWeight="900" fontSize="19" fill="#003DA5" letterSpacing="0.3">
+            OUROLUX
+          </text>
+        </svg>
+      );
+
+    case 'pado':
+      return (
+        <svg viewBox="0 0 160 40" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="7" width="28" height="26" rx="5" fill="#1E293B" />
+          <circle cx="18" cy="17" r="4" fill="#F59E0B" />
+          <path d="M16 20H20L21 28H15L16 20Z" fill="#F59E0B" />
+          <text x="38" y="28" fontFamily="'Arial Black', sans-serif" fontWeight="900" fontSize="22" fill="#1E293B" letterSpacing="1.5">
+            PADO
+          </text>
+        </svg>
+      );
+
+    case 'lmstore':
+      return (
+        <svg viewBox="0 0 160 40" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="6" width="28" height="28" rx="6" fill="#0F172A" />
+          <path d="M11 13V27H20M22 13L25 27" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          <text x="38" y="26" fontFamily="'Plus Jakarta Sans', sans-serif" fontWeight="900" fontSize="18" fill="#0F172A" letterSpacing="0.5">
+            LM STORE
+          </text>
+        </svg>
+      );
+
     default:
       return (
-        <span className="font-bold text-sm text-slate-800 tracking-wide uppercase">
-          {type}
-        </span>
+        <svg viewBox="0 0 160 40" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="6" width="28" height="28" rx="6" fill="#1E293B" />
+          <text x="18" y="25" fontFamily="'Plus Jakarta Sans', sans-serif" fontWeight="900" fontSize="14" fill="#F59E0B" textAnchor="middle">
+            {type.slice(0, 2).toUpperCase()}
+          </text>
+          <text x="38" y="26" fontFamily="'Plus Jakarta Sans', sans-serif" fontWeight="800" fontSize="16" fill="#0F172A">
+            {type.toUpperCase()}
+          </text>
+        </svg>
       );
   }
 };

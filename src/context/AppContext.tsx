@@ -45,6 +45,23 @@ import {
   calculateCepShipping,
   formatCep,
 } from '../utils/shipping';
+import { resolveCompanyBySlugOrName } from '../utils/companyDirectory';
+
+export interface PosSaleInput {
+  items: { product: Product; quantity: number }[];
+  paymentMethod: 'pix' | 'credit_card' | 'money';
+  paymentLabel: string;
+  fulfillment: 'pickup' | 'delivery';
+  companySlug?: string | null;
+  companyName?: string;
+  customerName?: string;
+  customerDoc?: string;
+  customerPhone?: string;
+  manualDiscountRate?: number;
+  amountReceived?: number;
+  notes?: string;
+  cashierName?: string;
+}
 
 interface AppContextType {
   currentUser: User;
@@ -104,6 +121,7 @@ interface AppContextType {
     scheduledShift?: string;
     b2bBilling?: B2BBillingInfo;
   }) => Order;
+  createPosSale: (saleData: PosSaleInput) => Order;
   updateOrderStatus: (orderId: string, status: OrderStatus, courierId?: string) => void;
   cancelOrder: (orderId: string, reason: string) => void;
   repeatOrder: (orderId: string) => void;
@@ -115,6 +133,12 @@ interface AppContextType {
   setActiveView: (view: string) => void;
   selectedCategorySlug: string | null;
   setSelectedCategorySlug: (slug: string | null) => void;
+  selectedCompanySlug: string | null;
+  setSelectedCompanySlug: (slug: string | null) => void;
+  openCompanyStore: (companySlugOrName: string) => void;
+  posCompanySlug: string | null;
+  setPosCompanySlug: (slug: string | null) => void;
+  openCompanyPOS: (companySlugOrName?: string | null) => void;
   selectedProduct: Product | null;
   openProductDetail: (product: Product) => void;
   closeProductDetail: () => void;
@@ -304,13 +328,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // Ignore storage error
     }
-    return stored.map((p) => {
+    const normalizedStored = stored.map((p) => {
       const init = INITIAL_PRODUCTS.find((ip) => ip.id === p.id);
       if (needsOutOfStockSeed && (p.id === 'prod-hid-3' || p.id === 'prod-cob-2')) {
         return { ...p, image: init ? init.image : p.image, stock: 0, lots: [] };
       }
       return init ? { ...p, image: init.image } : p;
     });
+    const existingIds = new Set(normalizedStored.map((p) => p.id));
+    const missingInitial = INITIAL_PRODUCTS.filter((ip) => !existingIds.has(ip.id));
+    return [...normalizedStored, ...missingInitial];
   });
   const [categories] = useState<Category[]>(CATEGORIES);
   const [cart, setCart] = useState<CartItem[]>(() => getStored('cart', []));
@@ -331,6 +358,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeOrder, setActiveOrder] = useState<Order | null>(INITIAL_ORDERS[0]);
   const [activeView, setActiveView] = useState<string>('ecommerce');
   const [selectedCategorySlug, setSelectedCategorySlug] = useState<string | null>(null);
+  const [selectedCompanySlug, setSelectedCompanySlug] = useState<string | null>('votoran');
+  const [posCompanySlug, setPosCompanySlug] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [activeInstitutionalSlug, setActiveInstitutionalSlug] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -515,10 +544,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => { setStored('transactions', financialTransactions); }, [financialTransactions]);
   useEffect(() => { setStored('sidebar_collapsed', adminSidebarCollapsed); }, [adminSidebarCollapsed]);
 
-  // Open product automatically when arriving via shared link (?produto=slug)
+  // Open product or company automatically when arriving via shared link (?produto=slug or ?empresa=slug)
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      const companyParam = params.get('empresa') || params.get('loja');
+      if (companyParam) {
+        const matchedCompany = resolveCompanyBySlugOrName(companyParam);
+        setSelectedCompanySlug(matchedCompany.slug);
+        setActiveView(params.get('pdv') === '1' ? 'store_pos' : 'company_store');
+        if (params.get('pdv') === '1') {
+          setPosCompanySlug(matchedCompany.slug);
+        }
+      }
       const productParam = params.get('produto') || params.get('p');
       if (productParam) {
         const matched = products.find(
@@ -1231,6 +1269,176 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newOrder;
   };
 
+  // Physical Store Point-of-Sale (PDV Balcão) Order Creation
+  const createPosSale = (saleData: PosSaleInput): Order => {
+    const newCode = `PDV-${Math.floor(1000 + Math.random() * 9000)}`;
+    const newOrderId = `ord-pos-${Date.now()}`;
+    const companyEntry = saleData.companySlug
+      ? resolveCompanyBySlugOrName(saleData.companySlug)
+      : null;
+    const storeName = saleData.companyName || companyEntry?.name || 'LM Store Matriz';
+
+    // FEFO Stock deduction from shared inventory
+    setProducts((prevProducts) =>
+      prevProducts.map((p) => {
+        const saleItem = saleData.items.find((si) => si.product.id === p.id);
+        if (!saleItem) return p;
+
+        let needed = saleItem.quantity;
+        const updatedLots = p.lots.map((lot) => {
+          if (needed <= 0) return lot;
+          const take = Math.min(lot.quantity, needed);
+          needed -= take;
+          return { ...lot, quantity: lot.quantity - take };
+        });
+
+        return {
+          ...p,
+          stock: Math.max(0, p.stock - saleItem.quantity),
+          lots: updatedLots,
+        };
+      })
+    );
+
+    const subtotal = Math.round(
+      saleData.items.reduce((sum, item) => {
+        const price = item.product.salePrice ?? item.product.price;
+        return sum + price * item.quantity;
+      }, 0) * 100
+    ) / 100;
+
+    const volumeDiscount = Math.round(
+      saleData.items.reduce((sum, item) => {
+        const base = item.product.salePrice ?? item.product.price;
+        const b2bUnit = getB2BUnitPrice(base, item.quantity);
+        return sum + Math.max(0, (base - b2bUnit) * item.quantity);
+      }, 0) * 100
+    ) / 100;
+
+    const netAfterVolume = Math.max(0, subtotal - volumeDiscount);
+    const manualRate = Math.max(0, Math.min(0.3, (saleData.manualDiscountRate || 0) / 100));
+    const manualDiscount = Math.round(netAfterVolume * manualRate * 100) / 100;
+    const netAfterManual = Math.max(0, netAfterVolume - manualDiscount);
+    const pixDiscount =
+      saleData.paymentMethod === 'pix'
+        ? Math.round(netAfterManual * PIX_DISCOUNT_RATE * 100) / 100
+        : 0;
+    const deliveryFee = saleData.fulfillment === 'delivery' ? shippingQuote.standardFee : 0;
+    const totalDiscount = Math.round((manualDiscount + pixDiscount) * 100) / 100;
+    const total = Math.max(0, Math.round((netAfterManual - pixDiscount + deliveryFee) * 100) / 100);
+
+    const amountReceived =
+      saleData.paymentMethod === 'money' && saleData.amountReceived !== undefined
+        ? Math.max(total, saleData.amountReceived)
+        : undefined;
+    const change =
+      amountReceived !== undefined
+        ? Math.max(0, Math.round((amountReceived - total) * 100) / 100)
+        : undefined;
+
+    const isCounterPickup = saleData.fulfillment === 'pickup';
+    const customerLabel = (saleData.customerName || '').trim() || 'Consumidor Balcão';
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const newOrder: Order = {
+      id: newOrderId,
+      code: newCode,
+      customerId: 'pos-balcao',
+      customerName: saleData.customerDoc ? `${customerLabel} (${saleData.customerDoc})` : customerLabel,
+      customerPhone: saleData.customerPhone?.trim() || 'Balcão Loja Física',
+      customerEmail: 'pdv@lmstore.com.br',
+      address: isCounterPickup
+        ? {
+            id: 'addr-pos-pickup',
+            label: `Balcão Loja Física · ${storeName}`,
+            street: companyEntry?.storeAddress || 'Retirada Imediata no Balcão',
+            number: 'PDV',
+            neighborhood: 'Loja Física',
+            city: 'São Paulo',
+            state: 'SP',
+            cep: '01451-000',
+          }
+        : currentAddress,
+      items: saleData.items.map((item) => {
+        const base = item.product.salePrice ?? item.product.price;
+        const unitPrice = getB2BUnitPrice(base, item.quantity);
+        return {
+          productId: item.product.id,
+          productName: item.product.name,
+          productImage: item.product.image,
+          unit: item.product.unit,
+          unitPrice,
+          quantity: item.quantity,
+          total: Math.round(unitPrice * item.quantity * 100) / 100,
+          lotNumber: item.product.lots[0]?.lotNumber || 'PDV-BALCAO',
+        };
+      }),
+      subtotal,
+      volumeDiscount: volumeDiscount > 0 ? volumeDiscount : undefined,
+      discount: totalDiscount,
+      deliveryFee,
+      total,
+      status: isCounterPickup ? 'entregue' : 'separacao',
+      paymentMethod: saleData.paymentMethod,
+      paymentStatus: 'paid',
+      distanceKm: isCounterPickup ? 0 : 3.2,
+      estimatedDeliveryMinutes: isCounterPickup ? 0 : 40,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      notes: saleData.notes || `Venda presencial PDV · ${storeName} (${saleData.paymentLabel})`,
+      posChannel: 'pdv_loja_fisica',
+      posCompanySlug: companyEntry?.slug || 'lmstore',
+      posCompanyName: storeName,
+      posCustomerDoc: saleData.customerDoc?.trim() || undefined,
+      posCashierName: saleData.cashierName || currentUser.name,
+      posPaymentLabel: saleData.paymentLabel,
+      posAmountReceived: amountReceived,
+      posChange: change,
+      timeline: [
+        {
+          status: 'pago',
+          timestamp: nowTime,
+          label: `Venda PDV Registrada · ${storeName}`,
+          description: `${saleData.paymentLabel} · Operador: ${saleData.cashierName || currentUser.name}.`,
+        },
+        {
+          status: isCounterPickup ? 'entregue' : 'separacao',
+          timestamp: nowTime,
+          label: isCounterPickup ? 'Retirada Imediata no Balcão' : 'Despacho para Entrega na Obra',
+          description: isCounterPickup
+            ? 'Mercadoria conferida e entregue ao cliente no caixa da loja física.'
+            : 'Venda balcão encaminhada para expedição e entrega.',
+        },
+      ],
+    };
+
+    setOrders((prev) => [newOrder, ...prev]);
+
+    const txFee =
+      saleData.paymentMethod === 'money'
+        ? 0
+        : saleData.paymentMethod === 'pix'
+        ? Math.round(total * 0.0099 * 100) / 100
+        : Math.round(total * 0.0249 * 100) / 100;
+
+    const newTx: FinancialTransaction = {
+      id: `tx-pos-${Date.now()}`,
+      orderId: newOrderId,
+      type: 'receita_venda',
+      description: `PDV Loja Física (${storeName}) #${newCode} · ${saleData.paymentLabel}`,
+      amount: total,
+      fee: txFee,
+      netAmount: Math.round((total - txFee) * 100) / 100,
+      paymentMethod: saleData.paymentMethod,
+      status: 'concluido',
+      date: new Date().toISOString().replace('T', ' ').slice(0, 16),
+    };
+    setFinancialTransactions((prev) => [newTx, ...prev]);
+
+    showToast(`Venda PDV #${newCode} finalizada! Estoque atualizado em tempo real.`, 'success');
+    return newOrder;
+  };
+
   const updateOrderStatus = (orderId: string, status: OrderStatus, courierId?: string) => {
     setOrders(prev =>
       prev.map(ord => {
@@ -1836,6 +2044,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openCompanyStore = (companySlugOrName: string) => {
+    const resolved = resolveCompanyBySlugOrName(companySlugOrName);
+    setSelectedCompanySlug(resolved.slug);
+    setSelectedProduct(null);
+    setSearchQuery('');
+    setActiveView('company_store');
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('produto');
+      url.searchParams.set('empresa', resolved.slug);
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore history API error
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openCompanyPOS = (companySlugOrName?: string | null) => {
+    if (companySlugOrName) {
+      const resolved = resolveCompanyBySlugOrName(companySlugOrName);
+      setPosCompanySlug(resolved.slug);
+    } else {
+      setPosCompanySlug(null);
+    }
+    setSelectedProduct(null);
+    setActiveView('store_pos');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -1881,6 +2118,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         removeCoupon,
         orders,
         createOrder,
+        createPosSale,
         updateOrderStatus,
         cancelOrder,
         repeatOrder,
@@ -1890,6 +2128,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveView,
         selectedCategorySlug,
         setSelectedCategorySlug,
+        selectedCompanySlug,
+        setSelectedCompanySlug,
+        openCompanyStore,
+        posCompanySlug,
+        setPosCompanySlug,
+        openCompanyPOS,
         selectedProduct,
         openProductDetail,
         closeProductDetail,

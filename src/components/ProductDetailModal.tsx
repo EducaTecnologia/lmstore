@@ -50,11 +50,14 @@ import {
   formatCep,
   isValidCep,
 } from '../utils/shipping';
+import { BrandLogoSVG } from './BrandLogos';
+import { resolveCompanyFromProduct } from '../utils/companyDirectory';
 
 export const ProductDetailModal: React.FC = () => {
   const {
     selectedProduct,
     closeProductDetail,
+    openCompanyStore,
     addToCart,
     setActiveView,
     getProductReviews,
@@ -105,6 +108,7 @@ export const ProductDetailModal: React.FC = () => {
 
   if (!selectedProduct) return null;
 
+  const company = resolveCompanyFromProduct(selectedProduct);
   const isOutOfStock = selectedProduct.stock <= 0;
   const isAlertActive = isSubscribedToStockAlert(selectedProduct.id);
 
@@ -259,12 +263,17 @@ export const ProductDetailModal: React.FC = () => {
                   className="w-full h-full"
                   imgClassName="w-full h-full object-cover object-center"
                 />
-                {selectedProduct.brand && (
-                  <div className="absolute top-3 left-3 bg-stone-900 text-amber-400 text-[11px] font-black px-2.5 py-1 rounded-md shadow-md tracking-wider flex items-center gap-1.5 uppercase">
-                    <Building2 className="w-3.5 h-3.5 text-amber-500" />
-                    <span>{selectedProduct.brand}</span>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => openCompanyStore(company.slug)}
+                  title={`Visitar loja da empresa ${company.name}`}
+                  className="absolute top-3 left-3 bg-white/95 hover:bg-amber-50 border border-slate-200 hover:border-amber-400 px-2.5 py-1.5 rounded-lg shadow-md flex items-center gap-2 transition-all cursor-pointer"
+                >
+                  <BrandLogoSVG type={company.svgIcon} className="h-4 w-auto max-w-[70px]" />
+                  <span className="text-[11px] font-extrabold text-slate-900 border-l border-slate-200 pl-2">
+                    {company.name}
+                  </span>
+                </button>
                 {hasDiscount && (
                   <div className="absolute top-3 right-3 bg-amber-500 text-stone-950 text-[11px] font-black px-2 py-0.5 rounded shadow-sm">
                     {Math.round(((selectedProduct.price - currentPrice) / selectedProduct.price) * 100)}% OFF
@@ -272,15 +281,42 @@ export const ProductDetailModal: React.FC = () => {
                 )}
               </div>
 
-              {/* Construction & Technical Quality Badge */}
-              <div className="w-full mt-4 p-3.5 bg-amber-50/60 border border-amber-200/70 rounded-xl text-xs text-stone-800">
-                <div className="flex items-center gap-1.5 font-bold text-stone-900 mb-1">
-                  <ShieldCheck className="w-4 h-4 text-amber-600" />
-                  <span>Certificação Técnica LM Store</span>
+              {/* Interactive Official Company Card -> Navigates to Company Storefront */}
+              <div className="w-full mt-4 p-3.5 bg-white border border-slate-200 rounded-xl text-xs text-stone-800 shadow-xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openCompanyStore(company.slug)}
+                    className="flex items-center gap-2.5 text-left group cursor-pointer min-w-0"
+                  >
+                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 shrink-0">
+                      <BrandLogoSVG type={company.svgIcon} className="h-5 w-auto max-w-[92px]" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">
+                        Loja Oficial da Empresa
+                      </span>
+                      <span className="font-display font-extrabold text-sm text-slate-900 group-hover:text-amber-700 group-hover:underline truncate block">
+                        {company.name}
+                      </span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openCompanyStore(company.slug)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-400 text-[11px] font-bold shrink-0 cursor-pointer transition-colors"
+                  >
+                    Ver Loja
+                  </button>
                 </div>
-                <p className="text-[11px] text-stone-600 leading-tight">
-                  Fabricante homologado: <strong className="text-stone-900">{selectedProduct.brand || selectedProduct.producer}</strong> · Atende às normas ABNT NBR aplicáveis à construção civil.
-                </p>
+
+                <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] text-stone-600 leading-tight">
+                  <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    <strong className="text-stone-900">{company.legalName}</strong> · Origem: {selectedProduct.originLocation}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -396,8 +432,16 @@ export const ProductDetailModal: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2 mt-1 text-xs text-stone-500">
-                    <span>Marca: <strong className="text-stone-800">{selectedProduct.brand || 'Original'}</strong></span>
+                  <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-stone-500">
+                    <button
+                      type="button"
+                      onClick={() => openCompanyStore(company.slug)}
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-900 font-bold transition-colors cursor-pointer"
+                      title={`Ir para loja oficial ${company.name}`}
+                    >
+                      <BrandLogoSVG type={company.svgIcon} className="h-3.5 w-auto max-w-[52px]" />
+                      <span className="hover:underline">{company.name}</span>
+                    </button>
                     <span>·</span>
                     <span>Embalagem / Medida: <strong className="text-stone-800">{selectedProduct.weightValue}</strong></span>
                   </div>

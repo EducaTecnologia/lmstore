@@ -277,5 +277,51 @@ export const BOTTOM_ROW_BRANDS: BrandItem[] = [
     textColor: '#b91c1c',
     borderClass: 'border-red-200 hover:border-red-600',
     svgIcon: '3m'
+  },
+  {
+    id: 'b-csn',
+    name: 'CSN Cimentos',
+    subText: 'Cimentos & Artefatos',
+    category: 'Estrutura e Alvenaria',
+    bgBadge: 'bg-white',
+    accentColor: '#0F172A',
+    textColor: '#0f172a',
+    borderClass: 'border-slate-300 hover:border-slate-800',
+    svgIcon: 'csn'
+  },
+  {
+    id: 'b-cortag',
+    name: 'Cortag',
+    subText: 'Cortadores & Niveladores',
+    category: 'Acabamentos',
+    bgBadge: 'bg-white',
+    accentColor: '#D9232A',
+    textColor: '#b91c1c',
+    borderClass: 'border-red-200 hover:border-red-600',
+    svgIcon: 'cortag'
+  },
+  {
+    id: 'b-ourolux',
+    name: 'Ourolux',
+    subText: 'Iluminação LED Profissional',
+    category: 'Elétrica e Iluminação',
+    bgBadge: 'bg-white',
+    accentColor: '#003DA5',
+    textColor: '#1d4ed8',
+    borderClass: 'border-blue-200 hover:border-blue-600',
+    svgIcon: 'ourolux'
+  },
+  {
+    id: 'b-pado',
+    name: 'Pado',
+    subText: 'Fechaduras & Cadeados',
+    category: 'Coberturas e Esquadrias',
+    bgBadge: 'bg-white',
+    accentColor: '#1E293B',
+    textColor: '#0f172a',
+    borderClass: 'border-slate-300 hover:border-slate-800',
+    svgIcon: 'pado'
   }
 ];
+
+export const ALL_PARTNER_BRANDS: BrandItem[] = [...TOP_ROW_BRANDS, ...BOTTOM_ROW_BRANDS];

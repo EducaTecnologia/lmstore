@@ -224,9 +224,32 @@ async function generateEditedImageWithFallback(
   throw lastError || new Error('Não foi possível gerar a imagem simulada.');
 }
 
+function resolveServerPort(): number {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--port' && args[i + 1]) {
+      const parsed = Number(args[i + 1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    if (args[i].startsWith('--port=')) {
+      const parsed = Number(args[i].slice('--port='.length));
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+
+  const envPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT) || 3000;
+
+  if (process.env.NODE_ENV !== 'production' && envPort && nginxPort && envPort === nginxPort) {
+    return defaultAppPort;
+  }
+  return (Number.isFinite(envPort) && envPort > 0 ? envPort : defaultAppPort);
+}
+
 async function startServer() {
   const app = express();
-  const PORT = process.env.PORT || 3000;
+  const PORT = resolveServerPort();
 
   app.use(express.json({ limit: '50mb' }));
 
@@ -590,24 +613,38 @@ ${catalogText}`;
     return next();
   });
 
-  // Mount Vite middleware in development mode
+  // Mount Vite middleware in development mode without blocking initial port bind
   if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
+    const vitePromise = createViteServer({
+      server: { middlewareMode: true, hmr: false },
       appType: 'custom',
     });
-    app.use(vite.middlewares);
+
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await vitePromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
 
     app.use('*', async (req, res, next) => {
       const url = req.originalUrl;
       try {
+        const vite = await vitePromise;
         const indexPath = path.resolve(__dirname, 'index.html');
         const rawHtml = fs.readFileSync(indexPath, 'utf-8');
         const transformed = await vite.transformIndexHtml(url, rawHtml);
         const finalHtml = await injectDynamicOgMeta(transformed, req);
         res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(finalHtml);
       } catch (e) {
-        vite.ssrFixStacktrace(e as Error);
+        try {
+          const vite = await vitePromise;
+          vite.ssrFixStacktrace(e as Error);
+        } catch {
+          // Ignore stacktrace fix error if Vite failed to initialize
+        }
         next(e);
       }
     });
@@ -622,7 +659,7 @@ ${catalogText}`;
     });
   }
 
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`Servidor LM Store rodando na porta ${PORT}`);
   });
 }

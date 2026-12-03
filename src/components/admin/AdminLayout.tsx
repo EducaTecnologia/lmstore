@@ -12,7 +12,8 @@ import {
   X,
   PanelLeftClose,
   PanelLeftOpen,
-  ChevronLeft
+  ChevronLeft,
+  MonitorSmartphone
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { UserRole } from '../../types';
@@ -72,6 +73,12 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       label: 'CMS Banners & Home',
       icon: ImageIcon,
       allowedRoles: ['admin'],
+    },
+    {
+      id: 'store_pos',
+      label: 'PDV Loja Física',
+      icon: MonitorSmartphone,
+      allowedRoles: ['admin', 'operator', 'stock', 'finance'],
     },
   ];
 

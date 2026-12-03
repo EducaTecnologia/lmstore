@@ -226,6 +226,14 @@ export interface Order {
   notes?: string;
   scheduledDate?: string;
   scheduledShift?: string;
+  posChannel?: 'ecommerce' | 'pdv_loja_fisica';
+  posCompanySlug?: string;
+  posCompanyName?: string;
+  posCustomerDoc?: string;
+  posCashierName?: string;
+  posPaymentLabel?: string;
+  posAmountReceived?: number;
+  posChange?: number;
 }
 
 export interface DeliveryZone {

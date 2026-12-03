@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Compass, ShoppingCart, Clock, User } from 'lucide-react';
+import { Home, Building2, ShoppingCart, MonitorSmartphone, User } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export const BottomNav: React.FC = () => {
@@ -8,10 +8,10 @@ export const BottomNav: React.FC = () => {
     setActiveView,
     cartCount,
     setSelectedCategorySlug,
+    openCompanyStore,
+    openCompanyPOS,
     currentUser,
     isLoggedIn,
-    setPostLoginRedirect,
-    showToast
   } = useApp();
 
   const navItems = [
@@ -25,25 +25,19 @@ export const BottomNav: React.FC = () => {
       },
     },
     {
-      id: 'category',
-      label: 'Categorias',
-      icon: Compass,
+      id: 'company_store',
+      label: 'Empresas',
+      icon: Building2,
       action: () => {
-        setActiveView('category');
+        openCompanyStore('votoran');
       },
     },
     {
-      id: 'order_tracking',
-      label: 'Meus Pedidos',
-      icon: Clock,
+      id: 'store_pos',
+      label: 'PDV Caixa',
+      icon: MonitorSmartphone,
       action: () => {
-        if (!isLoggedIn) {
-          showToast('Faça login para consultar seu histórico de compras e entregas.', 'info');
-          setPostLoginRedirect('order_tracking');
-          setActiveView('login');
-        } else {
-          setActiveView('order_tracking');
-        }
+        openCompanyPOS(null);
       },
     },
     {
@@ -57,7 +51,7 @@ export const BottomNav: React.FC = () => {
     },
     {
       id: 'account',
-      label: 'Minha Conta',
+      label: 'Conta',
       icon: User,
       action: () => {
         if (isLoggedIn) {

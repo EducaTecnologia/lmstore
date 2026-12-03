@@ -5,6 +5,8 @@ import { useApp } from '../context/AppContext';
 import { OptimizedImage } from './OptimizedImage';
 import { StockAlertModal } from './StockAlertModal';
 import { formatBRL, getDynamicInstallments, getPixPrice } from '../utils/pricing';
+import { BrandLogoSVG } from './BrandLogos';
+import { resolveCompanyFromProduct } from '../utils/companyDirectory';
 
 export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   const {
@@ -12,11 +14,14 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
     addToCart,
     updateCartQuantity,
     openProductDetail,
+    openCompanyStore,
     isInWishlist,
     toggleWishlist,
     isSubscribedToStockAlert,
     t
   } = useApp();
+
+  const company = resolveCompanyFromProduct(product);
 
   const [alertModalOpen, setAlertModalOpen] = useState(false);
 
@@ -103,12 +108,25 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
         {/* Structured Marketplace Body */}
         <div className="p-3 sm:p-3.5 flex-1 flex flex-col justify-between">
           <div>
-            {/* Clean Brand + Spec Line */}
-            <div className="flex items-center justify-between gap-1.5 text-[10px] sm:text-[11px] text-slate-500 mb-1">
-              <span className="font-bold uppercase tracking-wide text-slate-700 truncate">
-                {product.brand || product.producer}
-              </span>
-              <span className="text-slate-400 shrink-0 font-medium">
+            {/* Clickable Company Logo + Name -> Opens Company Storefront */}
+            <div className="flex items-center justify-between gap-1.5 mb-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openCompanyStore(company.slug);
+                }}
+                title={`Visitar loja da empresa ${company.name} (produtos por categoria)`}
+                className="group/company inline-flex items-center gap-1.5 min-w-0 px-1.5 py-0.5 -ml-1 rounded-md hover:bg-amber-50 border border-transparent hover:border-amber-300 transition-colors cursor-pointer"
+              >
+                <span className="h-4 px-1 rounded bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0">
+                  <BrandLogoSVG type={company.svgIcon} className="h-3 w-auto max-w-[44px]" />
+                </span>
+                <span className="text-[10px] sm:text-[11px] font-bold text-slate-800 group-hover/company:text-amber-800 group-hover/company:underline truncate">
+                  {company.name}
+                </span>
+              </button>
+              <span className="text-[10px] text-slate-400 shrink-0 font-medium">
                 {product.weightValue}
               </span>
             </div>

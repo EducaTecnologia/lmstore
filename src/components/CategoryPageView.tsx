@@ -11,6 +11,8 @@ import {
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
 import { searchProducts } from '../utils/search';
+import { BrandLogoSVG } from './BrandLogos';
+import { resolveCompanyBySlugOrName } from '../utils/companyDirectory';
 
 export const CategoryPageView: React.FC = () => {
   const {
@@ -19,6 +21,7 @@ export const CategoryPageView: React.FC = () => {
     selectedCategorySlug,
     setSelectedCategorySlug,
     setActiveView,
+    openCompanyStore,
     searchQuery,
     setSearchQuery,
     openUnifiedAssistant
@@ -278,22 +281,37 @@ export const CategoryPageView: React.FC = () => {
                   >
                     <span>Todas as Marcas</span>
                   </button>
-                  {availableBrands.map((brand) => (
-                    <button
-                      key={brand}
-                      onClick={() => setSelectedBrand(brand === selectedBrand ? null : brand)}
-                      className={`w-full text-left text-xs px-2.5 py-1.5 rounded-lg transition-colors flex items-center justify-between cursor-pointer ${
-                        selectedBrand === brand
-                          ? 'bg-slate-900 text-amber-400 font-semibold'
-                          : 'text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span className="truncate">{brand}</span>
-                      <span className="text-[10px] text-slate-400 font-mono-numbers">
-                        {baseProducts.filter((p) => p.brand === brand).length}
-                      </span>
-                    </button>
-                  ))}
+                  {availableBrands.map((brand) => {
+                    const companyEntry = resolveCompanyBySlugOrName(brand);
+                    return (
+                      <div key={brand} className="flex items-center gap-1">
+                        <button
+                          onClick={() => setSelectedBrand(brand === selectedBrand ? null : brand)}
+                          className={`flex-1 min-w-0 text-left text-xs px-2 py-1.5 rounded-lg transition-colors flex items-center justify-between gap-1.5 cursor-pointer ${
+                            selectedBrand === brand
+                              ? 'bg-slate-900 text-amber-400 font-semibold'
+                              : 'text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <BrandLogoSVG type={companyEntry.svgIcon} className="h-3 w-auto max-w-[34px] shrink-0" />
+                            <span className="truncate">{companyEntry.name}</span>
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-mono-numbers shrink-0">
+                            {baseProducts.filter((p) => p.brand === brand).length}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openCompanyStore(companyEntry.slug)}
+                          title={`Abrir página oficial ${companyEntry.name}`}
+                          className="p-1.5 rounded-md text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-300 cursor-pointer shrink-0"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
